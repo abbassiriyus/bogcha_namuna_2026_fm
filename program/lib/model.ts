@@ -1,0 +1,294 @@
+import type { AccessBook, MonthlySummary } from './roles';
+export type Row = Record<string, any>;
+export const attendanceStatuses = ['Не отмечен', 'Присутствует', 'Пробный день', 'Болезнь', 'По заявлению', 'Нет причины'] as const;
+export type AttendanceStatus = (typeof attendanceStatuses)[number];
+export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
+type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>};
+export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>};
+export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
+export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
+export const stockBalance=(s:State,id:string)=>s.stock.filter(x=>x.productId===id).reduce((v,x)=>v+(x.kind==='in'?x.qty:-x.qty),0);
+const str=(v:any,max=200)=>typeof v==='string'&&v.length<=max;
+function requireThat(ok:any,msg:string):asserts ok {if(!ok)throw new Error(msg)}
+
+// Keep the original ledger values for existing integrations and records.
+const standardPaymentMethods = [
+ {value:'Наличные', ru:'Наличные', uz:'Naqd pul'},
+ {value:'Карта', ru:'Карта / терминал', uz:'Karta / terminal'},
+ {value:'Перевод', ru:'Банковский перевод', uz:'Bank o‘tkazmasi'},
+ {value:'Click', ru:'Click', uz:'Click'},
+ {value:'Payme', ru:'Payme', uz:'Payme'},
+];
+const cleanMethod = (text:string) => text.normalize('NFC').trim().replace(/\s+/gu,' ');
+const foldMethod = (text:string) => cleanMethod(text).toLowerCase().replace(/[’‘ʻʼ]/gu,"'");
+const standardByLabel = new Map(standardPaymentMethods.flatMap(method =>
+ [method.value, method.ru, method.uz].map(label => [foldMethod(label), method] as const)
+));
+export const paymentMethodKey = (name:string) => standardByLabel.get(foldMethod(name))?.value ?? foldMethod(name);
+export function paymentMethodLabel(name:string, language:'ru'|'uz') {
+ return standardByLabel.get(foldMethod(name))?.[language] ?? cleanMethod(name);
+}
+const cashSigns = new Map([['payment',1], ['refund',-1], ['expense',-1], ['salarypay',-1]]);
+export const usesPaymentMethod = (operation:string) => cashSigns.has(operation);
+export function paymentMethodList(s:State) {
+ const names = new Map<string,string>();
+ function include(raw:unknown) {
+  if (typeof raw !== 'string' || !raw.trim()) return;
+  const key = paymentMethodKey(raw);
+  if (!names.has(key)) names.set(key,cleanMethod(raw));
+ }
+ standardPaymentMethods.forEach(method=>include(method.value));
+ s.paymentMethods?.forEach(include);
+ s.ledger.forEach(line=>{if (usesPaymentMethod(line.type)) include(line.method)});
+ return Array.from(names.values());
+}
+export function balancesByPaymentMethod(s:State) {
+ const byKey = new Map(paymentMethodList(s).map(name=>[paymentMethodKey(name),{name,amount:0}]));
+ for (const line of s.ledger) {
+  const sign = cashSigns.get(line.type);
+  if (!sign || line.void) continue;
+  const key = paymentMethodKey(line.method ?? '');
+  // Old cash entries can have an empty method. Keep them in the total.
+  const bucket = byKey.get(key) ?? {name:'',amount:0};
+  bucket.amount += sign * line.amount;
+  byKey.set(key,bucket);
+ }
+ return Array.from(byKey.values());
+}
+function recordPaymentMethod(s:State, raw:unknown, creatingOnly:boolean) {
+ requireThat(typeof raw==='string' && raw.trim(),'Выберите тип оплаты');
+ const name = cleanMethod(raw), key = paymentMethodKey(name);
+ const existing = paymentMethodList(s).find(method=>paymentMethodKey(method)===key);
+ if (existing) {
+  requireThat(!creatingOnly,'Такой тип оплаты уже есть в списке');
+  return existing;
+ }
+ requireThat(name.length<=60 && !/[\u0000-\u001f\u007f]/u.test(raw),'Укажите название типа оплаты длиной до 60 символов');
+ (s.paymentMethods ??= []).push(name);
+ return name;
+}
+
+const dailyPlan = 'За день';
+const legacyVisits = /^Посещения: (\d+) дн\.$/;
+export const isVisitEntry = (entry: Row) => entry.billingPlan === dailyPlan || Boolean(entry.key && legacyVisits.test(entry.note ?? ''));
+export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.trialAdjustment === true;
+export function netCharges(entries: Row[]) {
+ return entries.reduce((sum, line) => sum + (line.void ? 0 : line.type === 'charge' ? line.amount : line.type === 'credit' ? -line.amount : 0), 0);
+}
+function billableDates(s: State, child: Row, month: string) {
+ return [...new Set(s.attendance.filter(a => a.childId === child.id && a.date.startsWith(month) && a.date >= (child.priorStart || child.start) && a.status === 'Присутствует').map(a => String(a.date)))].sort();
+}
+
+// Old daily invoices recorded a count but no individual dates. Replay attendance up to that
+// invoice when the audit is available, then use existing marks for any missing dates.
+function legacyDates(s: State, child: Row, month: string, invoice: Row, count: number) {
+ const at = s.audit.findIndex(a => a.type === 'accrue' && invoice.id === a.id + ':' + child.id);
+ const dates = new Set<string>();
+ if (at >= 0) {
+  for (const action of s.audit.slice(at + 1).reverse()) {
+   if (action.type !== 'attendance') continue;
+   const mark = JSON.parse(action.detail);
+   if (!mark.date.startsWith(month) || !mark.children.includes(child.id)) continue;
+   if (mark.status === 'Присутствует') dates.add(mark.date);
+   else dates.delete(mark.date);
+  }
+ }
+ for (const day of billableDates(s, child, month)) {
+  if (dates.size >= count) break;
+  dates.add(day);
+ }
+ return [...dates].sort().slice(0, count);
+}
+
+function tuitionPeriod(s: State, child: Row, month: string): TuitionPeriod {
+ const key = month + ':' + child.id;
+ const saved = s.tuition?.[key];
+ if (saved) return saved;
+ const invoice = s.ledger.find(line => line.key === key && line.type === 'charge');
+ const plan = invoice ? (isVisitEntry(invoice) ? dailyPlan : 'Месячный') : child.plan;
+ let rate = child.fee - child.discount;
+ const dailyRates: Record<string, number> = {};
+ if (invoice && plan === dailyPlan) {
+  const count = Number(legacyVisits.exec(invoice.note)?.[1]);
+  if (count > 0 && Number.isSafeInteger(invoice.amount / count)) {
+   const billedRate = invoice.amount / count;
+   for (const day of legacyDates(s, child, month, invoice, count)) dailyRates[day] = invoice.void ? 0 : billedRate;
+   if (child.plan !== dailyPlan) rate = billedRate;
+  }
+ } else if (invoice) rate = invoice.amount;
+ return {plan, rate, dailyRates};
+}
+
+export function visitTerms(s: State, child: Row, day: string) {
+ const key = day.slice(0, 7) + ':' + child.id;
+ const period = s.tuition?.[key];
+ if (period) {
+  const rate = period.plan === child.plan && period.plan === dailyPlan ? child.fee - child.discount : period.rate;
+  return {plan: period.plan, rate: period.dailyRates[day] ?? rate};
+ }
+ const invoice = s.ledger.find(line => line.key === key && line.type === 'charge');
+ if (!invoice) return {plan: child.plan, rate: child.fee - child.discount};
+ if (!isVisitEntry(invoice)) return {plan: 'Месячный', rate: invoice.amount};
+ const days = Number(legacyVisits.exec(invoice.note)?.[1]);
+ return {plan: dailyPlan, rate: days > 0 ? invoice.amount / days : child.fee - child.discount};
+}
+
+function reconcileTuition(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, issueMonthly: boolean) {
+ const key = month + ':' + child.id;
+ const lines = s.ledger.filter(line => line.key === key);
+ const days = billableDates(s, child, month);
+ const daily = period.plan === dailyPlan;
+ let delta: number;
+ let trialAdjustment = false;
+ if (daily) {
+  if (!lines.length && !days.length) return;
+  if (child.plan === dailyPlan) period.rate = child.fee - child.discount;
+  let target = 0;
+  for (const day of days) {
+   period.dailyRates[day] ??= period.rate;
+   target += period.dailyRates[day];
+  }
+  delta = target - netCharges(lines);
+ } else {
+  const hasOnlyTrialVisits = !days.length && s.attendance.some(mark =>
+   mark.childId === child.id && mark.date.startsWith(month + '-') && mark.status === 'Пробный день');
+  const invoice = lines.find(line => line.type === 'charge' && !line.trialAdjustment);
+  if (invoice?.void) return;
+  if (!invoice) {
+   if (hasOnlyTrialVisits || (!days.length && !issueMonthly)) return;
+   delta = period.rate;
+  } else {
+   // A fixed invoice is waived for a trial-only month. Reinstate its original
+   // amount once regular billing resumes, leaving ordinary absences unchanged.
+   if (!hasOnlyTrialVisits && (!lines.some(line => line.trialAdjustment) || (!days.length && !issueMonthly))) return;
+   const target = hasOnlyTrialVisits ? 0 : invoice.amount;
+   delta = target - netCharges(lines);
+   trialAdjustment = true;
+  }
+ }
+ (s.tuition ??= {})[key] = period;
+ if (!delta) return;
+ const note = daily ? (delta > 0 ? 'Начисление по посещаемости' : 'Уменьшение по посещаемости')
+  : trialAdjustment ? (delta < 0 ? 'Перерасчёт за пробные дни' : 'Восстановление месячной платы') : 'Плата за месяц';
+ s.ledger.push({
+  id: id + ':' + child.id, key, billingPlan: period.plan, childId: child.id,
+  type: delta > 0 ? 'charge' : 'credit', date: postingDate, amount: Math.abs(delta),
+  note, ...(trialAdjustment ? {trialAdjustment: true} : {}), method: '', category: 'Обучение', void: false
+ });
+}
+
+export function reduce(input:State, action:Row, actor:string):State {
+ const s=structuredClone(input),{type,payload:p={}}=action; const date=today();
+ const id=action.id;requireThat(str(id,100)&&id.length>5,'Некорректный идентификатор');
+ if(s.audit.some(x=>x.id===id))return s;
+ const validDate=(v:any)=>str(v,10)&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!isNaN(Date.parse(v));
+ const open=(d:string)=>requireThat(!s.closed.includes(d.slice(0,7)),'Месяц закрыт. Откройте его в настройках.');
+ const amount=(n:any)=>requireThat(Number.isSafeInteger(n)&&n>0&&n<=1e12,'Укажите положительную целую сумму');
+ if(type==='save'){
+  requireThat(['children','groups','staff','products','menus'].includes(p.entity),'Неизвестный раздел');
+  const rows=s[p.entity as keyof State] as Row[]; const r={...p.row};
+  requireThat(str(r.id,100)&&str(r.name)&&r.name.trim(),'Укажите название или ФИО');
+  for(const v of Object.values(r))requireThat(typeof v==='number'?Number.isFinite(v):typeof v==='string'&&v.length<=3000,'Некорректное поле');
+  if(p.entity==='children'){
+   requireThat(validDate(r.birth)&&r.birth<=date&&validDate(r.start),'Проверьте даты');
+   requireThat(['Посещает','Ожидание','Выбыл'].includes(r.status),'Некорректный статус');
+   requireThat(Number.isSafeInteger(r.fee)&&r.fee>=0&&r.fee<=1e10,'Проверьте тариф');
+   requireThat(Number.isSafeInteger(r.discount)&&r.discount>=0&&r.discount<=r.fee,'Скидка не может превышать тариф');
+   requireThat(['Месячный','За день'].includes(r.plan),'Проверьте тип тарифа');
+   requireThat(s.groups.some(g=>g.id===r.groupId),'Выберите группу');
+   const g=s.groups.find(g=>g.id===r.groupId)!;
+   requireThat(r.status!=='Посещает'||s.children.filter(c=>c.id!==r.id&&c.groupId===g.id&&c.status==='Посещает').length<g.capacity,'В группе нет свободных мест');
+  }
+  if(p.entity==='groups')requireThat(Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity>=s.children.filter(c=>c.groupId===r.id&&c.status==='Посещает').length,'Вместимость меньше числа детей или не указана');
+  if(p.entity==='staff')requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');
+  if(p.entity==='products')requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
+  const i=rows.findIndex(x=>x.id===r.id);if(i<0)rows.push(r);else rows[i]=r;
+ }else if(type==='attendance'){
+  requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
+  requireThat(Array.isArray(p.children)&&p.children.every((i:string)=>s.children.some(c=>c.id===i)),'Ребёнок не найден');
+  requireThat(attendanceStatuses.includes(p.status),'Неверный статус');
+  const month = p.date.slice(0,7);
+  for (const childId of new Set<string>(p.children)) {
+   const child = s.children.find(c => c.id === childId)!;
+   if (p.keepTrialDays && p.status === 'Присутствует' && s.attendance.some(mark =>
+    mark.childId === childId && mark.date === p.date && mark.status === 'Пробный день')) continue;
+   requireThat(p.status !== 'Присутствует' || p.date >= child.start, 'Дата посещения раньше даты поступления');
+   const period = tuitionPeriod(s, child, month);
+   s.attendance = s.attendance.filter(a => a.date !== p.date || a.childId !== childId);
+   if (p.status !== 'Не отмечен') s.attendance.push({childId, date:p.date, status:p.status});
+   reconcileTuition(s, child, month, period, id, p.date, false);
+  }
+ }else if(type==='paymentMethod'){
+  recordPaymentMethod(s,p.name,true);
+ }else if(type==='ledger'){
+  requireThat(['charge','payment','credit','refund','expense','salary','salarypay'].includes(p.type),'Неверная операция');amount(p.amount);requireThat(validDate(p.date),'Проверьте дату');open(p.date);
+  requireThat(str(p.note,1000)&&str(p.category)&&str(p.method),'Проверьте поля');
+  if(['charge','payment','credit','refund'].includes(p.type))requireThat(s.children.some(c=>c.id===p.childId),'Выберите ребёнка');
+  if(['salary','salarypay'].includes(p.type))requireThat(s.staff.some(c=>c.id===p.staffId),'Выберите сотрудника');
+  requireThat(!['credit','refund'].includes(p.type)||p.note.trim(),'Укажите основание');
+  const {type: operation, childId, staffId, amount: sum, date: posted, note, category} = p;
+  const method = usesPaymentMethod(operation) ? recordPaymentMethod(s,p.method,false) : p.method;
+  s.ledger.push({id, type: operation, childId, staffId, amount: sum, date: posted, note, category, method, void:false});
+ }else if(type==='accrue'){
+  requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month);
+  for (const child of s.children) {
+   const issueMonthly = child.status === 'Посещает' && child.start.slice(0,7) <= p.month;
+   const period = tuitionPeriod(s, child, p.month);
+   reconcileTuition(s, child, p.month, period, id, p.month + '-01', issueMonthly);
+  }
+ }else if(type==='payroll'){
+  requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month);
+  for(const c of s.staff.filter(x=>x.status==='Работает'&&x.salary>0)){const key=`salary:${p.month}:${c.id}`;if(!s.ledger.some(x=>x.key===key))s.ledger.push({id:`${id}:${c.id}`,key,staffId:c.id,type:'salary',date:p.month+'-01',amount:c.salary,note:'Оклад за месяц',method:'',category:'Зарплата',void:false});}
+ }else if(type==='void'){
+  const r=s.ledger.find(x=>x.id===p.id);
+  requireThat(r&&!r.void,'Операция не найдена');open(r.date);
+  requireThat(!isAttendanceEntry(r),'Исправьте отметку в посещаемости или внесите ручной перерасчёт');
+  requireThat(str(p.reason,1000)&&p.reason.trim(),'Укажите причину отмены');
+  r.void=true;r.reason=p.reason;
+  if (r.key && r.type === 'charge') {
+   for (const line of s.ledger.filter(x=>x.key === r.key && x.trialAdjustment && !x.void)) {
+    line.void = true;
+    line.reason = p.reason;
+   }
+  }
+ }else if(type==='stock'){
+  requireThat(s.products.some(x=>x.id===p.productId),'Выберите продукт');requireThat(Number.isFinite(p.qty)&&p.qty>0,'Укажите количество');requireThat(['in','out'].includes(p.kind),'Неверная операция');requireThat(validDate(p.date),'Проверьте дату');open(p.date);
+  requireThat(Number.isFinite(p.price)&&p.price>=0&&str(p.note,1000),'Проверьте цену');if(p.kind==='out')requireThat(stockBalance(s,p.productId)>=p.qty,'Недостаточный остаток');s.stock.push({...p,id});
+ }else if(type==='close'){
+  requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');s.closed=s.closed.includes(p.month)?s.closed.filter(m=>m!==p.month):[...s.closed,p.month];
+ }else if(type==='settings'){
+  requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');s.settings={...s.settings,...p};
+ }else throw new Error('Неизвестное действие');
+ s.audit.unshift({id,date:new Date().toISOString(),actor,type,detail:JSON.stringify(p)});return s;
+}
+export function demo():State{
+ const s=empty(),d=today(),m=d.slice(0,7);
+ s.groups=[{id:'g1',name:'Солнышки',age:'3–4 года',capacity:12,teacher:'Дилноза Каримова',color:'orange'},{id:'g2',name:'Звёздочки',age:'4–5 лет',capacity:14,teacher:'Малика Юсупова',color:'purple'},{id:'g3',name:'Почемучки',age:'5–6 лет',capacity:14,teacher:'Нигина Алиева',color:'green'}];
+ const names=['Амина Каримова','Мухаммад Алиев','Сафия Рахимова','Имрон Юсупов','Мадина Ахмедова','Азиз Исмоилов','Ясмина Саидова','Умар Набиев','Марьям Турсунова','Али Хасанов','Самира Абдуллаева','Амир Мирзаев'];
+ s.children=names.map((name,i)=>({id:'c'+i,name,birth:`202${i%3}-05-12`,start:m+'-01',groupId:'g'+(i%3+1),parent:['Нодира','Фаррух','Шахноза'][i%3]+' (пример)',phone:'+998 90 000 00 '+String(i).padStart(2,'0'),allowed:'Мама, папа',allergy:i===2?'Без молочных продуктов':'',status:'Посещает',plan:'Месячный',fee:2500000,discount:i===3?250000:0,note:'Демонстрационная карточка'}));
+ for (const index of [0, 2]) Object.assign(s.children[index], {plan:dailyPlan, fee:100000});
+ // A sample school week for the monthly plans. The daily examples retain one-day balances.
+ for (let n = Math.max(1, Number(d.slice(8)) - 10); n < Number(d.slice(8)); n++) {
+  const day = m + '-' + String(n).padStart(2,'0'), weekday = new Date(day + 'T12:00:00Z').getUTCDay();
+  if (weekday === 0 || weekday === 6) continue;
+  s.children.forEach((child, index) => {
+   if (child.plan === dailyPlan) return;
+   const pattern = (index + n) % 14;
+   const status = pattern === 0 ? 'Болезнь' : pattern === 1 ? 'По заявлению' : pattern === 2 ? 'Нет причины' : 'Присутствует';
+   s.attendance.push({childId:child.id, date:day, status});
+  });
+ }
+ s.children.forEach((c,i)=>{
+  s.attendance.push({childId:c.id,date:d,status:i===2?'Пробный день':i===7?'По заявлению':'Присутствует'});
+  reconcileTuition(s,c,m,tuitionPeriod(s,c,m),'demo-charge',c.plan===dailyPlan?d:m+'-01',true);
+  if(i!==2&&i!==7){
+   const method = ['Наличные','Перевод','Карта','Click','Payme'][i%5];
+   s.ledger.push({id:'pa'+i,type:'payment',childId:c.id,amount:i===0?60000:i===4?1500000:c.fee-c.discount,date:i===0?d:m+'-05',method,note:i===0?'Частичная оплата (пример)':'Оплата за месяц',category:'Обучение'});
+  }
+ });
+ s.staff=s.groups.map((g,i)=>({id:'s'+i,name:g.teacher,role:'Воспитатель',phone:'',salary:4500000,status:'Работает',schedule:'08:00–18:00'}));
+ s.ledger.push({id:'exp1',type:'expense',amount:1800000,date:m+'-06',method:'Наличные',category:'Продукты',note:'Закупка продуктов (пример)'},{id:'exp2',type:'expense',amount:6500000,date:m+'-03',method:'Перевод',category:'Аренда',note:'Аренда (пример)'});
+ s.products=[{id:'p1',name:'Рис',unit:'кг',minimum:5},{id:'p2',name:'Молоко',unit:'л',minimum:10},{id:'p3',name:'Яблоки',unit:'кг',minimum:5}];s.stock=s.products.map((p,i)=>({id:'st'+i,productId:p.id,kind:'in',qty:[18,8,12][i],price:[18000,12000,16000][i],date:d,note:'Пример поступления'}));
+ s.menus=[{id:'menu1',name:'Меню на сегодня',date:d,breakfast:'Овсяная каша, чай, хлеб',lunch:'Овощной суп, плов, салат',snack:'Яблоко, йогурт',dinner:'Картофельное пюре с котлетой'}];return s;
+}

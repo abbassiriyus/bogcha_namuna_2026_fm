@@ -1,0 +1,120 @@
+.register-page { min-width: 0; }
+.register-panel { --name-width: 152px; --day-width: 30px; --sum-width: 57px; }
+.register-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.register-picker { display: inline-flex; align-items: center; border: 1px solid #d5dfeb; border-radius: 9px; }
+.register-picker input { border: 0; background: transparent; padding: 5px 3px; min-height: 38px; }
+.register-picker select { border: 0; padding: 5px 1px; background: transparent; }
+.register-picker .register-year { width: 62px; padding-left: 5px; }
+.register-picker button { min-width: 31px; color: #48607e; }
+.register-tools select { max-width: 100%; }
+.register-daily { margin-left: auto; }
+.register-sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 15px; padding: 21px 20px; }
+.register-sheet-head h2 { font-size: 21px; }
+.register-sheet-head h2::first-letter { text-transform: uppercase; }
+.register-sheet-head p { margin-top: 3px; color: #62718b; font-size: 12px; }
+.register-print-brand, .register-mobile-counts { display: none; }
+.register-metrics { display: flex; gap: 22px; }
+.register-metrics > div { display: grid; gap: 2px; padding-left: 11px; border-left: 3px solid #09935b; }
+.register-metrics > div + div { border-color: #d99826; }
+.register-metrics strong { font-size: 21px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.register-metrics span { font-size: 11px; color: #53627a; }
+.register-scroll { overflow: auto; max-height: 70vh; scrollbar-color: #a3b4c8 #edf2f7; }
+.register-scroll:focus-visible { outline: 2px solid #00799e; outline-offset: -2px; }
+.register-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; text-align: center; font-size: 12px; }
+.register-table .register-name-col { width: var(--name-width); }
+.register-table .register-total-col { width: var(--sum-width); }
+.register-table th, .register-table td { box-sizing: border-box; padding: 0; height: 39px; text-align: center; border: 0; border-bottom: 1px solid #e2e8ef; border-right: 1px solid #e9edf3; color: #3c4f69; }
+.register-table thead th { position: sticky; top: 0; z-index: 2; height: 44px; background: #f3f6fa; border-top: 1px solid var(--line); color: #4b5e78; }
+.register-table .register-name { position: sticky; left: 0; z-index: 1; width: var(--name-width); min-width: var(--name-width); max-width: var(--name-width); text-align: left; padding: 7px 11px; background: #fff; box-shadow: 2px 0 4px -2px #b4c5da; color: var(--ink); white-space: normal; }
+.register-table thead .register-name { z-index: 3; background: #f3f6fa; }
+.register-name strong { display: block; font-size: 12px; line-height: 1.3; }
+.register-name small { display: block; margin-top: 2px; color: #62718b; font-size: 10px; font-weight: 500; }
+.register-name .register-mobile-counts { display: none; }
+.register-table .register-date, .register-table .register-cell { width: var(--day-width); min-width: var(--day-width); }
+.register-date b, .register-date small { display: block; }
+.register-date b { font-size: 12px; }
+.register-date small { color: #64748c; font-size: 9px; font-weight: 500; }
+.register-table .weekend { background-color: #f4f7fb; }
+.register-table .register-date.today { color: white; background-color: #1c4d74; }
+.register-date.today small { color: #edf5ff; }
+.register-table .register-cell.today { background-color: #edf8fa; }
+.register-cell button { width: 100%; min-width: 0; min-height: 36px; height: 100%; padding: 0; border: 0; background: transparent; border-radius: 4px; }
+.register-cell button:hover { background: #deedf5; }
+.register-cell button:focus-visible { outline: 2px solid #00799e; outline-offset: -2px; }
+.register-symbol { display: inline-grid; width: 23px; min-height: 23px; place-items: center; border-radius: 6px; font-size: 11px; font-weight: 750; line-height: 1; }
+.register-symbol.present { background: #d8f2e6; color: #06663d; }
+.register-symbol.trial { background: #d9f3fa; color: #075e7b; }
+.register-free { margin-left: auto; color: #075e7b; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.register-metrics > div.register-trial-total { border-color: #009cbe; }
+.register-symbol.sick { background: #f5e2ef; color: #873975; }
+.register-symbol.leave { background: #fff0c8; color: #7d5300; }
+.register-symbol.unexplained { background: #ffeadf; color: #983f16; }
+.register-symbol.blank { color: #697d92; }
+.unavailable .register-symbol.blank { color: #c1cad5; }
+.register-table .register-total { padding: 0 4px; min-width: var(--sum-width); background: #f3f7fa; font-weight: 700; color: #273a62; }
+.register-table thead .register-total { font-size: 10px; }
+.register-table tfoot td, .register-table tfoot th { background: #ecf2f8; color: #294267; font-size: 11px; font-weight: 700; }
+.register-table tfoot .register-name { background: #ecf2f8; }
+.register-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 17px; padding: 12px 18px; color: #485b73; }
+.register-legend > span { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+.register-empty { display: grid; justify-items: center; gap: 10px; padding: 35px 18px; border-top: 1px solid var(--line); color: #536781; text-align: center; }
+.register-sr { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.register-dialog { position: fixed; border: 1px solid #d9e3ef; padding: 24px; width: min(365px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border-radius: 16px; color: var(--ink); box-shadow: 0 22px 80px #1c2e4940; }
+.register-dialog::backdrop { background: #182b4e66; }
+.register-dialog h2 { margin-right: 24px; }
+.register-edit-person { margin: 12px 0; color: #52647d; }
+.register-edit-person strong { color: var(--ink); }
+.register-dialog fieldset { margin: 14px 0; padding: 0; border: 0; display: grid; gap: 5px; }
+.register-dialog label { display: flex; align-items: center; gap: 11px; padding: 6px 10px; min-height: 38px; border: 1px solid #dce3eb; border-radius: 7px; cursor: pointer; }
+.register-dialog label:has(:checked) { border-color: #4789ac; background: #f0f8fc; }
+.register-dialog input { min-height: 0; width: 15px; height: 15px; accent-color: #1c4d74; }
+.register-edit-note { color: #576a83; font-size: 12px; }
+.register-dialog .modalfooter { margin-top: 17px; padding-top: 15px; }
+@media screen and (min-width: 901px) {
+  .register-table .register-total { position: sticky; right: 0; width: var(--sum-width); z-index: 1; }
+  .register-table .register-total:nth-last-child(2) { right: var(--sum-width); box-shadow: -3px 0 4px -3px #92a9bd; }
+  .register-table thead .register-total { z-index: 3; }
+}
+@media (max-width: 700px) {
+  .register-panel { --name-width: 119px; --day-width: 40px; }
+  .register-tools, .register-sheet-head { padding: 13px; }
+  .register-sheet-head h2 { font-size: 17px; }
+  .register-metrics { gap: 9px; }
+  .register-metrics strong { font-size: 17px; }
+  .register-metrics span { font-size: 10px; }
+  .register-tools .register-daily { margin-left: 0; }
+  .register-legend { padding: 10px 12px; gap: 5px 12px; }
+  .register-scroll { max-height: 65vh; }
+  .register-name .register-mobile-counts { display: block; font-size: 9px; }
+  .register-cell button { min-height: 44px; }
+}
+@page namuna-register { size: A4 landscape; margin: 9mm; }
+@media print {
+  .content:has(.register-page) > :not(.register-page), .register-page .actions, .register-page .pagehead p,
+  .register-page .register-tools, .register-page .info, .register-dialog { display: none !important; }
+  .app:has(.register-page), .app:has(.register-page) main, .content:has(.register-page) { display: block; min-height: 0; max-width: none; padding: 0; margin: 0; }
+  .register-page { page: namuna-register; }
+  .register-page .pagehead { margin: 0 0 2mm; }
+  .register-page h1 { font-size: 16pt; }
+  .register-panel { --name-width: 37mm; --sum-width: 12mm; overflow: visible; break-inside: auto; border: 0; }
+  .register-print-brand { display: block; font-size: 8pt; font-weight: 700; }
+  .register-sheet-head { padding: 0 0 3mm; break-after: avoid; }
+  .register-sheet-head h2 { font-size: 11pt; }
+  .register-metrics { font-size: 8pt; gap: 4mm; }
+  .register-metrics strong { font-size: 11pt; }
+  .register-scroll { overflow: visible; max-height: none; }
+  .register-table { width: 100%; min-width: 0; font-size: 7pt; table-layout: fixed; }
+  .register-table thead { display: table-header-group; }
+  .register-table tfoot { display: table-row-group; }
+  .register-table tr { break-inside: avoid; }
+  .register-table th, .register-table td, .register-table .register-cell, .register-table .register-date, .register-table .register-total { width: auto; min-width: 0; height: 6mm; padding: 0; border: .15mm solid #c3ccd7; }
+  .register-table .register-name { width: var(--name-width); min-width: 0; padding: .7mm 1.2mm; }
+  .register-table .register-name, .register-table thead th { position: static; box-shadow: none; }
+  .register-table .register-name strong, .register-table .register-date b, .register-table tfoot td, .register-table tfoot th { font-size: 7pt; }
+  .register-table .register-date small, .register-table .register-name small, .register-table thead .register-total { font-size: 6pt; }
+  .register-table .register-name .register-mobile-counts { display: none; }
+  .register-cell button, .register-symbol { width: auto; min-height: 0; height: auto; min-width: 0; }
+  .register-symbol, .register-table .register-date.today, .register-table .register-date.today small { color: black !important; background: transparent !important; font-size: 7pt; }
+  .register-legend { gap: 3mm; padding: 2mm 0; break-inside: avoid; }
+  .register-legend > span { font-size: 7pt; }
+}

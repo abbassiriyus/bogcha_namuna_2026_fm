@@ -1,0 +1,51 @@
+.access-page { max-width: 1120px; }
+.access-panel { padding: 0; overflow: hidden; }
+.access-page h3 { margin: 0; }
+.access-page p, .access-dialog .hint { line-height: 1.5; }
+.access-tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid #e1e9ef; }
+.access-tabs button[aria-pressed="true"] { background: #15245c; color: white; border-color: #15245c; }
+.access-owner, .access-row { display: flex; align-items: center; gap: 14px; padding: 18px 22px; }
+.access-owner { background: #eff7fa; border-bottom: 1px solid #dceaf0; }
+.access-emblem, .access-gate-icon { display: inline-grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; background: #d2edf5; color: #16516e; border-radius: 12px; }
+.access-owner p, .access-row p, .access-empty p { margin: 4px 0 0; color: #576a7e; font-size: 13px; }
+.access-row { justify-content: space-between; border-bottom: 1px solid #e9eef2; }
+.access-row:last-child { border-bottom: 0; }
+.access-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.access-row .actions { flex-shrink: 0; }
+.access-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.access-tags span { background: #f0f4f8; color: #354960; padding: 3px 7px; border-radius: 5px; font-size: 11px; }
+.access-empty { padding: 24px; display: grid; justify-items: start; gap: 7px; color: #344660; }
+.access-panel > .info { margin: 14px 20px; }
+.access-dialog { position: fixed; inset: 0; margin: auto; width: min(540px, calc(100vw - 24px)); padding: 0; max-height: min(85dvh,800px); overflow: auto; border: 1px solid #d4e0e8; border-radius: 16px; color: #172750; box-shadow: 0 20px 75px #16233e40; }
+.access-dialog::backdrop { background: #182b4e66; }
+.access-dialog-head,.access-dialog-footer { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: white; }
+.access-dialog-head { justify-content: space-between; border-bottom: 1px solid #e1e9ef; }
+.access-dialog-head h2 { margin: 0; font-size: 20px; }
+.access-dialog-body { padding: 16px 20px 10px; }
+.access-dialog-footer { justify-content: flex-end; position: sticky; bottom: 0; border-top: 1px solid #e1e9ef; }
+.access-field { display: grid; gap: 6px; margin-bottom: 16px; font-weight: 650; font-size: 13px; }
+.access-rules { border-top: 1px solid #e1e9ef; }
+.access-rights-title { margin: 8px 0 10px; font-size: 15px; }
+.access-rule { display: grid; grid-template-columns: minmax(0,1fr) minmax(125px,.82fr); align-items: center; gap: 13px; padding: 9px 0; border-bottom: 1px solid #e8edf2; font-size: 13px; }
+.access-rule small { display: block; color: #57697e; font-size: 11px; font-weight: 400; margin-top: 3px; }
+.access-rule select { min-width: 0; width: 100%; }
+.access-person { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; }
+.access-gate { padding: 22px; max-width: 860px; margin: 0 auto; }
+.access-gate header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.access-gate header img { object-fit: contain; width: 90px; height: 54px; }
+.access-gate section { max-width: 470px; margin: min(13vh,100px) auto 24px; padding: 28px; }
+.access-gate section h1 { margin: 16px 0 8px; }
+.access-gate section p { line-height: 1.55; margin: 0 0 18px; color: #52627a; }
+.access-gate a.primary { display: inline-flex; align-items: center; border-radius: 9px; padding: 9px 14px; text-decoration: none; background: #17265a; color: white; }
+.staff-home .cards { grid-template-columns: repeat(auto-fit,minmax(175px,1fr)); }
+.staff-home .cards button { justify-content: flex-start; padding: 15px; text-align: left; }
+.modebar .demo-role { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.modebar .demo-role select { max-width: 165px; font-size: 12px; }
+@media(max-width:650px) {
+  .access-owner,.access-row { padding: 14px; }
+  .access-row { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .access-tabs { padding: 10px; }
+  .access-dialog-body,.access-dialog-head,.access-dialog-footer { padding-left: 14px; padding-right: 14px; }
+  .access-gate { padding: 14px; }
+  .modebar:has(.demo-role) { flex-wrap: wrap; }
+}

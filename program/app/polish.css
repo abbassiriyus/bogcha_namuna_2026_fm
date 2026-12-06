@@ -1,0 +1,146 @@
+/* =====================================================================
+   NAMUNA BABY · Design polish layer (v10)
+   Loaded after every other stylesheet. It only adjusts typography,
+   contrast, alignment and responsive behaviour — no layout logic.
+   The same block is appended to DEMO.html so both stay identical.
+   ===================================================================== */
+:root{--text-2:#4f5b78;--text-3:#6b7690;--text-4:#8a93a8}
+
+/* ---- 1. Readable type scale: nothing below 10px, body text 13–14px ---- */
+body{font-size:14px}
+small{font-size:12px}
+.textbtn{font-size:13px}
+.eyebrow,.tinylabel{font-size:10px}
+.brand small,.brandcaption{font-size:9px!important}
+.navlabel{font-size:10px;color:var(--text-4);margin:14px 0 6px}
+nav button{font-size:13px;min-height:40px;padding:9px 12px;margin:1px 0;gap:11px;text-align:left;line-height:1.3}
+nav em{font-size:11px}
+.workspace{font-size:13px;margin:22px 0 20px}
+.workspace small,.profile small{font-size:11px}
+.profile{font-size:13px}
+.care p{font-size:12px}
+.crumb{font-size:13px}
+.cloud{font-size:12px}
+.modebar,.modebar button{font-size:12px}
+.pagehead h1{line-height:1.15}
+.pagehead p,.crm-heading p{font-size:14px;color:var(--text-3);line-height:1.6}
+.datepill{font-size:12px}
+.welcome p{font-size:14px}
+.welcome button{font-size:13px;min-height:38px;padding:9px 14px}
+.heronote{font-size:11px}
+.statlabel{font-size:12px}
+.stat>strong small{font-size:13px}
+.statfoot{font-size:12px}
+.stat .textbtn{font-size:12px}
+.panelhead p{font-size:12px}
+.count{font-size:11px}
+.grouprow strong{font-size:14px}
+.grouprow small{font-size:12px}
+.groupnumbers span{font-size:11px}
+.financechart>div:not(.charttrack){font-size:13px}
+.financechart .net small{font-size:12px}
+.toolbar input,.toolbar select,.toolbar button{font-size:13px}
+.empty p{font-size:13px;color:var(--text-3)}
+.groupcard p,.groupcard .teacher,.groupcard .sectionline>span,.wide{font-size:13px}
+.metricrow span,.metricrow small{font-size:13px}
+.tabs button{font-size:13px}
+.meal p{font-size:13px;color:var(--text-3)}
+.info{font-size:13px;color:var(--text-2)}
+.hint{font-size:12px}
+.modaldescription{font-size:13px;color:var(--text-3)}
+.formgrid label{font-size:13px;color:var(--text-2)}
+.formgrid input,.formgrid select,.formgrid textarea{font-size:14px}
+.detailgrid small{font-size:12px;color:var(--text-4)}
+.detailgrid strong{font-size:14px}
+.childheader p{font-size:13px;color:var(--text-3)}
+details pre{font-size:11px}
+footer{font-size:11px;color:var(--text-4)}
+footer span:first-child{font-size:11px}
+
+/* ---- 2. Contrast: muted greys were below WCAG AA on white ---- */
+.muted,.statlabel,.statfoot,.panelhead p{color:var(--text-3)}
+.grouprow small,.groupcard p,.groupcard .teacher{color:var(--text-3)}
+
+/* ---- 3. Tables: legible headers, aligned numbers ---- */
+table{font-size:13px}
+th{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text-3);vertical-align:middle}
+td{color:var(--text-2);vertical-align:middle}
+td strong{font-size:13px}
+td small{font-size:12px;color:var(--text-4)}
+.badge{font-size:11px;font-weight:600;line-height:1.3}
+td.numeric{text-align:right;font-variant-numeric:tabular-nums}
+.tablewrap table:has(td.numeric) th:nth-last-child(2){text-align:right}
+td:last-child:has(.iconbtn){text-align:right;width:1%}
+
+/* ---- 4. Toolbars: filters on the left, actions grouped on the right ---- */
+.toolbar{row-gap:10px}
+/* Payments: row 1 = view tabs + filters, row 2 = all money actions */
+.toolbar:has(>.tabs)>button{order:2}
+.toolbar:has(>.tabs)::after{content:"";order:1;flex-basis:100%;height:0;margin-top:-10px}
+.toolbar.standalone{padding:0}
+
+/* ---- 5. Daily attendance: name + group read as one block ---- */
+.attendance-table .attendance-child .person{min-height:0;padding:0;font-size:14px}
+.attendance-table .attendance-child small{margin-top:3px}
+.attendance-table select{min-width:180px}
+
+/* ---- 6. Sidebar fits a 768px-tall laptop screen ---- */
+@media (max-height:900px) and (min-width:701px){
+  .brandlogo{width:132px}
+  .workspace{margin:16px 0 14px;padding:9px}
+  nav button{min-height:36px;padding:8px 13px}
+  .navlabel{margin:10px 0 4px}
+  .sidebarbottom{padding-top:16px}
+  .care{display:none}
+}
+
+/* ---- 7. Tablet ---- */
+.pagehead{flex-wrap:wrap}
+.pagehead>div:first-child{flex:1 1 300px;min-width:0}
+.pagehead .actions{margin-left:auto;justify-content:flex-end}
+.modebar{flex-wrap:wrap;row-gap:8px}
+.modebar button{white-space:nowrap}
+.modebar .demo-role{flex-wrap:nowrap}
+.workspace>span:not(.avatar),.workspace strong,.workspace small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.workspace>span:not(.avatar){min-width:0;flex:1}
+@media (max-width:1180px){
+  .brandcaption{letter-spacing:1.6px!important}
+  nav button{font-size:12px;padding:9px 10px;gap:9px}
+  .stat>strong{font-size:24px}
+}
+
+/* ---- 8. Wide tables on tablet/phone ---- */
+@media (max-width:1180px){
+  /* wide tables: sticky first column + scroll shadows show there is more */
+  .tablewrap{background:
+     linear-gradient(to right,#fff 30%,#fff0) left/36px 100% no-repeat local,
+     linear-gradient(to left,#fff 30%,#fff0) right/36px 100% no-repeat local,
+     radial-gradient(farthest-side at 0 50%,#131f5826,#0000) left/12px 100% no-repeat scroll,
+     radial-gradient(farthest-side at 100% 50%,#131f5826,#0000) right/12px 100% no-repeat scroll;
+     background-color:#fff}
+  .tablewrap>table:not(.attendance-table) td:first-child,
+  .tablewrap>table:not(.attendance-table) th:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:1px 0 0 var(--line)}
+  .tablewrap>table:not(.attendance-table) th:first-child{background:#fbfcfa}
+}
+
+/* ---- 9. Phone ---- */
+@media (max-width:700px){
+  .pagehead p,.crm-heading p{font-size:13px}
+  .modebar,.modebar button{font-size:11px}
+  .crumb{font-size:12px}
+  .welcome p{font-size:13px}
+  .welcome button{font-size:13px}
+  .statlabel,.statfoot{font-size:11px}
+  .grouprow small{font-size:11px}
+  footer{font-size:11px}
+  .eyebrow{font-size:9px}
+  /* page actions: equal-width buttons instead of ragged wrapping */
+  .pagehead .actions{width:100%}
+  .pagehead .actions>button{flex:1 1 auto}
+  .toolbar>button,.toolbar>.textbtn{flex:1 1 auto}
+  .toolbar>input[type=date],.toolbar>input[type=month]{flex:1 1 140px}
+  .toolbar>.tabs{flex:1 1 100%}
+  .pagehead .actions>button[aria-label]{flex:0 0 auto}
+  .toolbar>.tabs button{flex:1}
+  .attendance-table select{min-width:0;width:100%;max-width:200px}
+}
