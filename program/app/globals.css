@@ -60,3 +60,16 @@
 tr.selected td{background:#eef6ff}
 .stocktotals{display:flex;flex-wrap:wrap;gap:8px 22px;padding:0 24px 12px;font-size:12px;color:#617093}
 .stocktotals strong{color:var(--ink)}
+/* Money by attendance (components/usage.tsx). */
+.panel.usage{margin-bottom:22px}
+.usagemetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0 24px 14px}
+.usagemetrics>div{display:flex;flex-direction:column;gap:3px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fbfcff}
+.usagemetrics span{font-size:12px;color:#617093}
+.usagemetrics strong{font-size:20px}
+.usagemetrics strong small{font-size:12px;font-weight:600}
+.usagemetrics>div>small{font-size:11px;color:#89928f}
+.panel.usage td small{display:block;font-size:11px;color:#89928f}
+.panel.usage .nowrap{white-space:nowrap}
+.panel.usage .unit{font-size:11px;font-weight:500;color:#89928f}
+.panel.usage>.hint{padding:0 24px 12px;margin:0}
+@media (max-width:760px){.usagemetrics{grid-template-columns:1fr}}
