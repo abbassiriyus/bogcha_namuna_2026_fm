@@ -5,7 +5,8 @@ import type { Row, State } from './model';
 // and a month never costs more than the tariff itself (26 days or more = the tariff from the card).
 // A daily tariff costs its own price per day. Only regular visits count ("Присутствует"; trial days are free).
 // This is a view for the owner: it does not change the charges and payments of the ledger.
-export const BILLING_DAYS = 25;
+export { BILLING_DAYS } from './model.ts';
+import { BILLING_DAYS } from './model.ts';
 const counted = (status: string) => status === 'Присутствует';
 const tuitionPayment = (line: Row) => !line.void && (line.category === undefined || line.category === '' || line.category === 'Обучение');
 

@@ -120,7 +120,7 @@ export function visibleState(source:State,viewer:Viewer):State {
   const result=empty();
   if(viewer.kind!=='staff')return result;
   const read=(key:string)=>mayRead(viewer,key);
-  result.settings={name:source.settings.name};
+  result.settings={name:source.settings.name,...(read('finance')&&source.settings.billing?{billing:source.settings.billing}:{})};
   if(read('groups')){
     result.groups=source.groups;
     result.groupSizes=Object.fromEntries(source.groups.map(g=>[g.id,source.children.filter(c=>c.groupId===g.id && c.status==='Посещает').length]));

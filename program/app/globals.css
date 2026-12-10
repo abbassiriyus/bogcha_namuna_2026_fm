@@ -76,3 +76,11 @@ tr.selected td{background:#eef6ff}
 .panel.usage .usagetools{padding:0 24px 12px;border:0}
 .panel.usage .usagetools select{max-width:320px}
 .usagemetrics>div.forecast{background:#fff8ef;border-color:#f6dfc0}
+/* Settings: how tuition is counted; refunds. */
+.billingmode .choice{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;cursor:pointer}
+.billingmode .choice input{margin-top:3px}
+.billingmode .choice span{display:flex;flex-direction:column;gap:3px}
+.billingmode .choice small{font-size:12px;color:#617093;line-height:1.4}
+.billingmode .choice:has(input:checked){border-color:#131f58;background:#f3f6ff}
+.panel.usage .refundbtn{display:block;min-height:0;padding:2px 0;font-size:12px}
+.refundnote{margin:0;font-size:12px}

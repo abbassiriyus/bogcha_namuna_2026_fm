@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Download } from 'lucide-react';
 import { useInterface } from '../lib/language';
-import { today, type State } from '../lib/model';
+import { balance, billsByDays, today, type State } from '../lib/model';
 import { BILLING_DAYS, filterUsage, usageFilters, usageRows, usageTotals, type ChildUsage, type UsageFilter } from '../lib/usage';
 
 // Money of each child counted by the days the child came: a month is 25 days, the daily price is the tariff / 25.
@@ -15,9 +15,10 @@ const filterLabels: Record<UsageFilter, string> = {
 };
 const weekKey = 'namuna-school-week';
 
-export function UsagePanel({s, month, compact, onOpen, onChild, onExport}: {
+export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefund, onSettings}: {
   s: State; month: string; compact?: boolean;
   onOpen?: () => void; onChild?: (child: ChildUsage['child']) => void;
+  onRefund?: (child: ChildUsage['child'], amount: number) => void; onSettings?: () => void;
   onExport?: (headings: string[], rows: (string | number)[][]) => void;
 }) {
   const {tr, money, short} = useInterface();
@@ -36,7 +37,10 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport}: {
   const shown = compact ? rows.slice(0, 6) : rows;
   const sum = (value: number) => <span className="nowrap">{money(Math.round(value))}<span className="unit">{tr(' сум')}</span></span>;
   const days = (n: number) => `${n} ${tr('дн.')}`;
-  const balance = (value: number, leftDays?: number) => value > 0
+  const byDays = billsByDays(s);
+  // what can be given back now: with by-days billing the child's account itself, otherwise the attendance figure
+  const refundable = (r: ChildUsage) => byDays ? Math.max(0, -balance(s, r.child.id)) : Math.max(0, r.left);
+  const balanceCell = (value: number, leftDays?: number) => value > 0
     ? <><span className="goodtext">{sum(value)}</span><small>{tr('осталось')}{leftDays !== undefined ? ' · ' + days(leftDays) : ''}</small></>
     : value < 0 ? <><span className="debttext">{sum(-value)}</span><small>{tr('долг')}</small></>
     : <span className="muted">{tr('Ровно')}</span>;
@@ -85,14 +89,16 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport}: {
           <td>{days(r.monthDays)}{!r.daily && r.monthDays > BILLING_DAYS && <small>{tr('считается как тариф')}</small>}</td>
           {!compact && <td>{sum(r.monthCost)}</td>}
           <td>{sum(r.paid)}<small>{r.paidDays} {tr('дн. оплачено')}{r.monthPaid > 0 ? '' : ' · ' + tr('в этом месяце нет оплаты')}</small></td>
-          <td>{balance(r.left, r.leftDays)}</td>
-          {current && <td>{balance(r.endLeft)}<small>{tr('ещё')} {days(r.aheadDays)} → {days(r.endMonthDays)} {tr('за месяц')}</small></td>}
+          <td>{balanceCell(r.left, r.leftDays)}{onRefund && refundable(r) > 0 && <button className="textbtn refundbtn" type="button" onClick={() => onRefund(r.child, refundable(r))}>{tr('Вернуть остаток')}</button>}</td>
+          {current && <td>{balanceCell(r.endLeft)}<small>{tr('ещё')} {days(r.aheadDays)} → {days(r.endMonthDays)} {tr('за месяц')}</small></td>}
         </tr>)}</tbody>
       </table>
       {!rows.length && <p className="muted hint">{tr(all.length ? 'По выбранному фильтру никого нет.' : 'Нет детей с посещениями или оплатами.')}</p>}
     </div>
     {compact && rows.length > shown.length && <p className="muted hint">{tr('Показаны первые 6 детей: сначала долги, потом наибольшие остатки.')}</p>}
-    <p className="muted hint">{tr('Это расчёт по фактическим дням и не меняет начисления. Учитываются оплаты за обучение; пробные дни бесплатны.')}
+    <p className="muted hint">{byDays
+      ? tr('Начисления ведутся так же: каждый день посещения — 1/25 тарифа. Учитываются оплаты за обучение; пробные дни бесплатны.')
+      : <>{tr('Это расчёт по фактическим дням и не меняет начисления. Учитываются оплаты за обучение; пробные дни бесплатны.')}{onSettings && <> <button className="textbtn" type="button" onClick={onSettings}>{tr('Начислять так же')}</button></>}</>}
       {current && ' ' + tr('Прогноз: ребёнок приходит во все оставшиеся учебные дни месяца, новых оплат нет.')}</p>
   </section>;
 }

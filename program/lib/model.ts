@@ -127,7 +127,13 @@ function recordPaymentMethod(s:State, raw:unknown, creatingOnly:boolean) {
 const dailyPlan = 'За день';
 const legacyVisits = /^Посещения: (\d+) дн\.$/;
 export const isVisitEntry = (entry: Row) => entry.billingPlan === dailyPlan || Boolean(entry.key && legacyVisits.test(entry.note ?? ''));
-export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.trialAdjustment === true;
+export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.trialAdjustment === true || entry.byDays === true;
+// "By days" billing of monthly tariffs (settings.billing === 'days'): a month costs (tariff - discount) / 25 per regular visit,
+// and never more than the tariff (25 days or more). What was paid and not used stays on the child's account as an advance
+// for the next months, and can be given back with a refund.
+export const BILLING_DAYS = 25;
+export const billsByDays = (s: State) => s.settings?.billing === 'days';
+const lastOfMonth = (month: string) => { const [y, m] = month.split('-').map(Number); return month + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); };
 export function netCharges(entries: Row[]) {
  return entries.reduce((sum, line) => sum + (line.void ? 0 : line.type === 'charge' ? line.amount : line.type === 'credit' ? -line.amount : 0), 0);
 }
@@ -194,6 +200,21 @@ function reconcileTuition(s: State, child: Row, month: string, period: TuitionPe
  const lines = s.ledger.filter(line => line.key === key);
  const days = billableDates(s, child, month);
  const daily = period.plan === dailyPlan;
+ if (!daily && billsByDays(s)) {
+  // A voided invoice stays as the user left it.
+  if (lines.some(line => line.type === 'charge' && !line.byDays && !line.trialAdjustment && line.void)) return;
+  if (!lines.length && !days.length) return;
+  const target = Math.round(Math.min(days.length, BILLING_DAYS) * period.rate / BILLING_DAYS);
+  const change = target - netCharges(lines);
+  (s.tuition ??= {})[key] = period;
+  if (!change) return;
+  s.ledger.push({
+   id: id + ':' + child.id, key, billingPlan: period.plan, byDays: true, childId: child.id,
+   type: change > 0 ? 'charge' : 'credit', date: postingDate, amount: Math.abs(change),
+   note: change > 0 ? 'Начисление по посещениям' : 'Перерасчёт по посещениям', method: '', category: 'Обучение', void: false
+  });
+  return;
+ }
  let delta: number;
  let trialAdjustment = false;
  if (daily) {
@@ -313,6 +334,24 @@ export function reduce(input:State, action:Row, actor:string):State {
    if(p.kind==='arrived'&&!p.time)requireThat(!mark.left,'Сначала удалите время ухода');
   }
   if(p.time)mark![p.kind]=p.time;else delete mark![p.kind];
+ }else if(type==='billing'){
+  requireThat(p.mode==='days'||p.mode==='month','Неверный способ расчёта');
+  s.settings={...s.settings,billing:p.mode};
+  // Switching to days recalculates every open month of the monthly tariffs; closed months stay as they are.
+  // Switching back changes only what is billed from now on.
+  if(p.mode==='days')for(const child of s.children){
+   const months=new Set<string>([
+    ...s.attendance.filter(a=>a.childId===child.id).map(a=>String(a.date).slice(0,7)),
+    ...s.ledger.filter(l=>l.childId===child.id&&typeof l.key==='string'&&/^\d{4}-\d{2}:/.test(l.key)).map(l=>l.key.slice(0,7)),
+   ]);
+   for(const month of [...months].sort()){
+    if(s.closed.includes(month)||month>date.slice(0,7))continue;
+    const period=tuitionPeriod(s,child,month);
+    if(period.plan===dailyPlan)continue;
+    const last=lastOfMonth(month);
+    reconcileTuition(s,child,month,period,id+':'+month,last<date?last:date,false);
+   }
+  }
  }else if(type==='paymentMethod'){
   recordPaymentMethod(s,p.name,true);
  }else if(type==='ledger'){
@@ -352,7 +391,7 @@ export function reduce(input:State, action:Row, actor:string):State {
  }else if(type==='close'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');s.closed=s.closed.includes(p.month)?s.closed.filter(m=>m!==p.month):[...s.closed,p.month];
  }else if(type==='settings'){
-  requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');s.settings={...s.settings,...p};
+  requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');const {billing:_ignored,...fields}=p;s.settings={...s.settings,...fields};
  }else throw new Error('Неизвестное действие');
  s.audit.unshift({id,date:new Date().toISOString(),actor,type,detail:JSON.stringify(p)});return s;
 }
