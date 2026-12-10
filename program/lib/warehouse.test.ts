@@ -80,3 +80,20 @@ test('each warehouse has its own right',()=>{
   const added=run(s,household,'save',{entity:'products',row:{id:'new-h',name:'Губка',unit:'шт',minimum:1,store:'household',category:'Моющие средства'}});
   assert.equal(productStore(added.products.find(p=>p.id==='new-h')),'household');
 });
+
+test('one product name is used once across both warehouses',()=>{
+  let s=empty();
+  s=run(s,admin,'save',{entity:'products',row:{id:'pen1',name:'Ruchka',unit:'шт',minimum:1,store:'household'}});
+  assert.throws(()=>run(s,admin,'save',{entity:'products',row:{id:'pen2',name:'  ruchka ',unit:'шт',minimum:1,store:'household'}}),/второй раз/);
+  assert.throws(()=>run(s,admin,'save',{entity:'products',row:{id:'pen3',name:'RUCHKA',unit:'шт',minimum:1}}),/другом складе/);
+  // renaming another product into a taken name is refused too
+  s=run(s,admin,'save',{entity:'products',row:{id:'pencil',name:'Qalam',unit:'шт',minimum:1,store:'household'}});
+  assert.throws(()=>run(s,admin,'save',{entity:'products',row:{id:'pencil',name:'Ruchka',unit:'шт',minimum:1}}),/второй раз/);
+  // the product itself can be saved again, also with another case of its own name
+  s=run(s,admin,'save',{entity:'products',row:{id:'pen1',name:'ruchka',unit:'шт',minimum:5}});
+  assert.equal(s.products.find(p=>p.id==='pen1')?.minimum,5);
+  // a pair made before the check can still be edited under its own name
+  s.products.push({id:'old-twin',name:'Ruchka',unit:'шт',minimum:0,store:'household'});
+  s=run(s,admin,'save',{entity:'products',row:{id:'old-twin',name:'Ruchka',unit:'шт',minimum:2}});
+  assert.equal(s.products.find(p=>p.id==='old-twin')?.minimum,2);
+});

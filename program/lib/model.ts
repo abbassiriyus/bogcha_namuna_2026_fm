@@ -8,6 +8,8 @@ export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],s
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
+// The price of the latest receipt of a product: a write-off is valued at it unless the user types another one.
+export const lastInPrice=(s:State,id:string)=>{for(let i=s.stock.length-1;i>=0;i--){const m=s.stock[i];if(m.productId===id&&m.kind==='in')return Number(m.price)||0;}return 0;};
 export const stockBalance=(s:State,id:string)=>s.stock.filter(x=>x.productId===id).reduce((v,x)=>v+(x.kind==='in'?x.qty:-x.qty),0);
 const str=(v:any,max=200)=>typeof v==='string'&&v.length<=max;
 function requireThat(ok:any,msg:string):asserts ok {if(!ok)throw new Error(msg)}
@@ -51,6 +53,15 @@ const standardGroups:Record<Store,{ru:string;uz:string}[]> = {
 };
 const groupByLabel = new Map(stores.flatMap(store => standardGroups[store].flatMap(group =>
  [group.ru, group.uz].map(label => [foldMethod(label), group] as const))));
+// Two products with one name ("Ruchka" and "ruchka ") would split the stock in two, so a name is used once across both warehouses.
+export const productNameKey = (name:unknown) => typeof name === 'string' ? foldMethod(name) : '';
+export function sameNameProduct(s:State, name:unknown, exceptId?:string) {
+ const key = productNameKey(name);
+ return key ? s.products.find(product => product.id !== exceptId && productNameKey(product.name) === key) : undefined;
+}
+export const duplicateProductMessage = (other:Row, store:Store) => productStore(other) === store
+ ? 'Такое название уже есть на этом складе. Вы вносите товар второй раз — измените существующий.'
+ : 'Такое название уже есть на другом складе. Вы вносите товар второй раз.';
 export const productGroupKey = (name:string) => foldMethod(groupByLabel.get(foldMethod(name))?.ru ?? name);
 export const productGroup = (product:Row) => typeof product.category === 'string' ? cleanMethod(product.category) : '';
 export function productGroupLabel(name:string, language:'ru'|'uz') {
@@ -250,6 +261,11 @@ export function reduce(input:State, action:Row, actor:string):State {
    requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
    // The warehouse is chosen once, when the product is created; its movements stay with it.
    const existing=rows.find(x=>x.id===r.id);
+   // Records made before this check may already hold a pair; such a product can still be saved under its own name.
+   if(!existing||productNameKey(existing.name)!==productNameKey(r.name)){
+    const other=sameNameProduct(s,r.name,r.id);
+    requireThat(!other,other?duplicateProductMessage(other,existing?productStore(existing):productStore(r)):'');
+   }
    requireThat(r.store===undefined||stores.includes(r.store),'Выберите склад');
    const store=existing?productStore(existing):productStore(r);
    if(store==='household')r.store=store; else delete r.store;

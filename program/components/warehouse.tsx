@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Download, Flower2, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useInterface } from '../lib/language';
-import { productGroup, productGroupKey, productGroupLabel, productStore, stockBalance, type Row, type State, type Store } from '../lib/model';
+import { lastInPrice, productGroup, productGroupKey, productGroupLabel, productStore, stockBalance, type Row, type State, type Store } from '../lib/model';
 
 // The food warehouse and the household warehouse are the same screen over different products.
 export const warehouseText = {
@@ -23,13 +23,14 @@ const ungrouped = '\u0000none';
 
 export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}: {
   s: State; store: Store; canWrite: boolean;
-  onAdd: () => void; onEdit: (product: Row) => void; onMove: (kind: 'in' | 'out') => void;
+  onAdd: () => void; onEdit: (product: Row) => void; onMove: (kind: 'in' | 'out', productId?: string) => void;
   onExport: (headings: string[], rows: (string | number)[][]) => void;
 }) {
   const {tr, money, language} = useInterface();
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('');
   const [status, setStatus] = useState('');
+  const [only, setOnly] = useState('');
   const text = warehouseText[store];
 
   const products = s.products.filter(product => productStore(product) === store);
@@ -52,14 +53,16 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
     return !wanted || String(product.name).toLowerCase().includes(wanted);
   });
   const shownIds = new Set(shown.map(product => product.id));
-  const moves = s.stock.filter(move => shownIds.has(move.productId)).reverse();
+  const focused = only && shownIds.has(only) ? products.find(product => product.id === only) : undefined;
+  const moves = s.stock.filter(move => focused ? move.productId === focused.id : shownIds.has(move.productId)).reverse();
+  const total = (kind: string) => moves.filter(move => move.kind === kind).reduce((sum, move) => sum + move.qty * move.price, 0);
   const groupLabel = (product: Row) => productGroup(product) ? productGroupLabel(productGroup(product), language) : '';
   const filtered = Boolean(chosen || status || wanted);
 
   function exportList() {
-    onExport(['Наименование', 'Группа', 'Остаток', 'Единица измерения', 'Минимум', 'Статус'],
+    onExport(['Наименование', 'Группа', 'Остаток', 'Единица измерения', 'Минимум', 'Цена прихода', 'Стоимость остатка', 'Статус'],
       shown.map(product => [product.name, groupLabel(product), stockBalance(s, product.id), tr(product.unit ?? ''), product.minimum,
-        tr(low(product) ? 'Нужно заказать' : 'В наличии')]));
+        lastInPrice(s, product.id), stockBalance(s, product.id) * lastInPrice(s, product.id), tr(low(product) ? 'Нужно заказать' : 'В наличии')]));
   }
 
   return <>
@@ -82,14 +85,15 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
       </div>
       <div className="tablewrap">
         <table>
-          <thead><tr><th>{tr(text.item)}</th><th>{tr('Группа товаров')}</th><th>{tr('Остаток')}</th><th>{tr('Минимум')}</th><th>{tr('Статус')}</th><th></th></tr></thead>
-          <tbody>{shown.map(product => <tr key={product.id}>
-            <td><strong>{product.name}</strong></td>
+          <thead><tr><th>{tr(text.item)}</th><th>{tr('Группа товаров')}</th><th>{tr('Остаток')}</th><th>{tr('Минимум')}</th><th>{tr('Цена прихода')}</th><th>{tr('Статус')}</th><th></th></tr></thead>
+          <tbody>{shown.map(product => <tr key={product.id} className={focused?.id === product.id ? 'selected' : ''}>
+            <td><button className="textbtn" type="button" title={tr('Показать приход и списание этого товара')} onClick={() => setOnly(focused?.id === product.id ? '' : product.id)}><strong>{product.name}</strong></button></td>
             <td>{groupLabel(product) || <span className="muted">—</span>}</td>
             <td>{stockBalance(s, product.id)} {tr(product.unit ?? '')}</td>
             <td>{product.minimum} {tr(product.unit ?? '')}</td>
+            <td>{lastInPrice(s, product.id) ? money(lastInPrice(s, product.id)) + tr(' сум') : <span className="muted">—</span>}</td>
             <td><span className={'badge ' + (low(product) ? 'orange' : 'green')}>{tr(low(product) ? 'Нужно заказать' : 'В наличии')}</span></td>
-            <td>{canWrite && <button className="iconbtn" onClick={() => onEdit(product)} aria-label={tr(text.editItem)}><MoreHorizontal/></button>}</td>
+            <td>{canWrite && <span className="rowactions"><button className="textbtn" type="button" onClick={() => onMove('in', product.id)}>{tr('Приход')}</button><button className="textbtn" type="button" disabled={stockBalance(s, product.id) <= 0} onClick={() => onMove('out', product.id)}>{tr('Списание')}</button><button className="iconbtn" onClick={() => onEdit(product)} aria-label={tr(text.editItem)}><MoreHorizontal/></button></span>}</td>
           </tr>)}</tbody>
         </table>
         {!products.length && <div className="empty"><Flower2 size={34}/><h3>{tr(text.empty)}</h3>
@@ -102,13 +106,14 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
       </div>
     </section>
     <section className="panel spaceabove">
-      <div className="panelhead"><h3>{tr(text.moves)}</h3>{filtered && <small className="muted">{tr('по выбранному фильтру')}</small>}</div>
+      <div className="panelhead"><h3>{tr(text.moves)}{focused ? ': ' + focused.name : ''}</h3>{focused ? <button className="textbtn" type="button" onClick={() => setOnly('')}>{tr('Показать все товары')}</button> : filtered && <small className="muted">{tr('по выбранному фильтру')}</small>}</div>
+      {moves.length > 0 && <div className="stocktotals"><span>{tr('Приход на сумму')}: <strong>{money(total('in'))}{tr(' сум')}</strong></span><span>{tr('Списано на сумму')}: <strong>{money(total('out'))}{tr(' сум')}</strong></span></div>}
       <div className="tablewrap">
         <table>
-          <thead><tr><th>{tr('Дата')}</th><th>{tr(text.item)}</th><th>{tr('Операция')}</th><th>{tr('Количество')}</th><th>{tr('Цена за единицу')}</th><th>{tr('Примечание')}</th></tr></thead>
+          <thead><tr><th>{tr('Дата')}</th><th>{tr(text.item)}</th><th>{tr('Операция')}</th><th>{tr('Количество')}</th><th>{tr('Цена за единицу')}</th><th>{tr('Сумма')}</th><th>{tr('Примечание')}</th></tr></thead>
           <tbody>{moves.map(move => <tr key={move.id}>
             <td>{move.date}</td><td>{products.find(product => product.id === move.productId)?.name}</td>
-            <td>{tr(move.kind === 'in' ? 'Приход' : 'Списание')}</td><td>{move.qty}</td><td>{money(move.price)}{tr(' сум')}</td><td>{move.note}</td>
+            <td>{tr(move.kind === 'in' ? 'Приход' : 'Списание')}</td><td>{move.qty} {tr(products.find(product => product.id === move.productId)?.unit ?? '')}</td><td>{money(move.price)}{tr(' сум')}</td><td>{money(move.qty * move.price)}{tr(' сум')}</td><td>{move.note}</td>
           </tr>)}</tbody>
         </table>
       </div>

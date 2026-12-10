@@ -613,5 +613,14 @@
   "Идёт обновление системы…": "Tizim yangilanmoqda…",
   "Установлена новая версия": "Yangi versiya o‘rnatildi",
   "Обновить страницу": "Sahifani yangilash",
-  "Идёт обновление системы. Повторите через несколько секунд.": "Tizim yangilanmoqda. Bir necha soniyadan keyin qayta urinib ko‘ring."
+  "Идёт обновление системы. Повторите через несколько секунд.": "Tizim yangilanmoqda. Bir necha soniyadan keyin qayta urinib ko‘ring.",
+  "Такое название уже есть на этом складе. Вы вносите товар второй раз — измените существующий.": "Bu nom shu omborda allaqachon bor. Siz tovarni ikkinchi marta kiritayapsiz — borini tahrirlang.",
+  "Такое название уже есть на другом складе. Вы вносите товар второй раз.": "Bu nom boshqa omborda allaqachon bor. Siz tovarni ikkinchi marta kiritayapsiz.",
+  "Цена за единицу (по цене прихода), сум": "Birlik narxi (kirim narxida), so‘m",
+  "Цена прихода": "Kirim narxi",
+  "Стоимость остатка": "Qoldiq qiymati",
+  "Показать приход и списание этого товара": "Shu tovarning kirim va chiqimini ko‘rsatish",
+  "Показать все товары": "Barcha tovarlarni ko‘rsatish",
+  "Приход на сумму": "Kirim summasi",
+  "Списано на сумму": "Chiqim summasi"
 }
