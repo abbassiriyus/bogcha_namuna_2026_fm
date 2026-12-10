@@ -3,7 +3,8 @@ export type Row = Record<string, any>;
 export const attendanceStatuses = ['Не отмечен', 'Присутствует', 'Пробный день', 'Болезнь', 'По заявлению', 'Нет причины'] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
-type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>};
+// monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
+type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
 export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
@@ -127,11 +128,13 @@ function recordPaymentMethod(s:State, raw:unknown, creatingOnly:boolean) {
 const dailyPlan = 'За день';
 const legacyVisits = /^Посещения: (\d+) дн\.$/;
 export const isVisitEntry = (entry: Row) => entry.billingPlan === dailyPlan || Boolean(entry.key && legacyVisits.test(entry.note ?? ''));
-export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.trialAdjustment === true || entry.byDays === true;
+export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.trialAdjustment === true || entry.byDays === true || entry.monthDiscount === true;
 // "By days" billing of monthly tariffs (settings.billing === 'days'): a month costs (tariff - discount) / 25 per regular visit,
 // and never more than the tariff (25 days or more). What was paid and not used stays on the child's account as an advance
 // for the next months, and can be given back with a refund.
 export const BILLING_DAYS = 25;
+// The owner may count a month as another number of days (1-31) in the settings.
+export const billingDays = (s: State) => { const n = Number(s.settings?.billingDays); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : BILLING_DAYS; };
 export const billsByDays = (s: State) => s.settings?.billing === 'days';
 const lastOfMonth = (month: string) => { const [y, m] = month.split('-').map(Number); return month + '-' + String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0'); };
 export function netCharges(entries: Row[]) {
@@ -195,23 +198,47 @@ export function visitTerms(s: State, child: Row, day: string) {
  return {plan: dailyPlan, rate: days > 0 ? invoice.amount / days : child.fee - child.discount};
 }
 
-function reconcileTuition(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, issueMonthly: boolean) {
+function reconcileTuition(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, issueMonthly: boolean, note?: string) {
+ reconcileCharges(s, child, month, period, id, postingDate, issueMonthly, note);
+ if (period.plan === dailyPlan || !billsByDays(s)) syncMonthDiscount(s, child, month, period, id, postingDate, note);
+}
+
+// A fixed month or a day tariff: the one-month discount is its own credit line, never more than the month's charges.
+// (Billing by days takes it into the daily price instead, so it shrinks with the days not come.)
+function syncMonthDiscount(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, note?: string) {
  const key = month + ':' + child.id;
  const lines = s.ledger.filter(line => line.key === key);
+ const given = lines.filter(line => line.monthDiscount), charged = netCharges(lines.filter(line => !line.monthDiscount));
+ const want = Math.max(0, Math.min(period.monthDiscount || 0, charged));
+ const change = want + netCharges(given);
+ if (!change) return;
+ s.ledger.push({
+  id: id + ':' + child.id + ':discount', key, billingPlan: period.plan, monthDiscount: true, childId: child.id,
+  type: change > 0 ? 'credit' : 'charge', date: postingDate, amount: Math.abs(change),
+  note: change > 0 ? note ?? ('Скидка на месяц' + (period.discountNote ? ': ' + period.discountNote : '')) : note ?? 'Скидка на месяц уменьшена',
+  method: '', category: 'Обучение', void: false
+ });
+}
+
+function reconcileCharges(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, issueMonthly: boolean, noteOverride?: string) {
+ const key = month + ':' + child.id;
  const days = billableDates(s, child, month);
  const daily = period.plan === dailyPlan;
+ const all = s.ledger.filter(line => line.key === key);
+ const lines = !daily && billsByDays(s) ? all : all.filter(line => !line.monthDiscount);
  if (!daily && billsByDays(s)) {
   // A voided invoice stays as the user left it.
-  if (lines.some(line => line.type === 'charge' && !line.byDays && !line.trialAdjustment && line.void)) return;
+  if (lines.some(line => line.type === 'charge' && !line.byDays && !line.trialAdjustment && !line.monthDiscount && line.void)) return;
   if (!lines.length && !days.length) return;
-  const target = Math.round(Math.min(days.length, BILLING_DAYS) * period.rate / BILLING_DAYS);
+  const per = billingDays(s);
+  const target = Math.round(Math.min(days.length, per) * Math.max(0, period.rate - (period.monthDiscount || 0)) / per);
   const change = target - netCharges(lines);
   (s.tuition ??= {})[key] = period;
   if (!change) return;
   s.ledger.push({
    id: id + ':' + child.id, key, billingPlan: period.plan, byDays: true, childId: child.id,
    type: change > 0 ? 'charge' : 'credit', date: postingDate, amount: Math.abs(change),
-   note: change > 0 ? 'Начисление по посещениям' : 'Перерасчёт по посещениям', method: '', category: 'Обучение', void: false
+   note: noteOverride ?? (change > 0 ? 'Начисление по посещениям' : 'Перерасчёт по посещениям'), method: '', category: 'Обучение', void: false
   });
   return;
  }
@@ -277,7 +304,7 @@ export function reduce(input:State, action:Row, actor:string):State {
    requireThat(r.status!=='Посещает'||s.children.filter(c=>c.id!==r.id&&c.groupId===g.id&&c.status==='Посещает').length<g.capacity,'В группе нет свободных мест');
   }
   if(p.entity==='groups')requireThat(Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity>=s.children.filter(c=>c.groupId===r.id&&c.status==='Посещает').length,'Вместимость меньше числа детей или не указана');
-  if(p.entity==='staff')requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');
+  if(p.entity==='staff'){requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');requireThat(r.birth===undefined||r.birth===''||(validDate(r.birth)&&r.birth<=date),'Проверьте дату рождения');}
   if(p.entity==='products'){
    requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
    // The warehouse is chosen once, when the product is created; its movements stay with it.
@@ -336,7 +363,8 @@ export function reduce(input:State, action:Row, actor:string):State {
   if(p.time)mark![p.kind]=p.time;else delete mark![p.kind];
  }else if(type==='billing'){
   requireThat(p.mode==='days'||p.mode==='month','Неверный способ расчёта');
-  s.settings={...s.settings,billing:p.mode};
+  requireThat(p.days===undefined||(Number.isInteger(p.days)&&p.days>=1&&p.days<=31),'Число дней в месяце: от 1 до 31');
+  s.settings={...s.settings,billing:p.mode,...(p.days!==undefined?{billingDays:p.days}:{})};
   // Switching to days recalculates every open month of the monthly tariffs; closed months stay as they are.
   // Switching back changes only what is billed from now on.
   if(p.mode==='days')for(const child of s.children){
@@ -370,12 +398,25 @@ export function reduce(input:State, action:Row, actor:string):State {
    const period = tuitionPeriod(s, child, p.month);
    reconcileTuition(s, child, p.month, period, id, p.month + '-01', issueMonthly);
   }
+ }else if(type==='monthDiscount'){
+  const child=s.children.find(c=>c.id===p.childId);requireThat(child,'Ребёнок не найден');
+  requireThat(typeof p.month==='string'&&/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month+'-01');
+  requireThat(Number.isSafeInteger(p.amount)&&p.amount>=0&&p.amount<=1e10,'Укажите сумму скидки');
+  requireThat(str(p.note,1000)&&p.note.trim(),'Укажите основание');
+  const period=tuitionPeriod(s,child!,p.month);
+  requireThat(period.plan===dailyPlan||p.amount<=period.rate,'Скидка не может превышать плату за месяц');
+  if(p.amount)period.monthDiscount=p.amount;else delete period.monthDiscount;
+  period.discountNote=p.note.trim();
+  (s.tuition??={})[p.month+':'+child!.id]=period;
+  const posted=date.startsWith(p.month)?date:date<p.month?p.month+'-01':lastOfMonth(p.month);
+  reconcileTuition(s,child!,p.month,period,id,posted,false,p.amount?'Скидка на месяц: '+p.note.trim():'Скидка на месяц снята: '+p.note.trim());
  }else if(type==='payroll'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month);
   for(const c of s.staff.filter(x=>x.status==='Работает'&&x.salary>0)){const key=`salary:${p.month}:${c.id}`;if(!s.ledger.some(x=>x.key===key))s.ledger.push({id:`${id}:${c.id}`,key,staffId:c.id,type:'salary',date:p.month+'-01',amount:c.salary,note:'Оклад за месяц',method:'',category:'Зарплата',void:false});}
  }else if(type==='void'){
   const r=s.ledger.find(x=>x.id===p.id);
   requireThat(r&&!r.void,'Операция не найдена');open(r.date);
+  requireThat(!r.monthDiscount,'Скидку на месяц меняйте в карточке ребёнка: укажите 0, чтобы её убрать');
   requireThat(!isAttendanceEntry(r),'Исправьте отметку в посещаемости или внесите ручной перерасчёт');
   requireThat(str(p.reason,1000)&&p.reason.trim(),'Укажите причину отмены');
   r.void=true;r.reason=p.reason;
@@ -391,7 +432,7 @@ export function reduce(input:State, action:Row, actor:string):State {
  }else if(type==='close'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');s.closed=s.closed.includes(p.month)?s.closed.filter(m=>m!==p.month):[...s.closed,p.month];
  }else if(type==='settings'){
-  requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');const {billing:_ignored,...fields}=p;s.settings={...s.settings,...fields};
+  requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');const {billing:_ignored,billingDays:_days,...fields}=p;s.settings={...s.settings,...fields};
  }else throw new Error('Неизвестное действие');
  s.audit.unshift({id,date:new Date().toISOString(),actor,type,detail:JSON.stringify(p)});return s;
 }

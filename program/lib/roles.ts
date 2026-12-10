@@ -90,7 +90,7 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'attendance': case 'arrival': return mayAdd(viewer,'attendance');
     case 'ledger': section=ledgerSection(payload.type); break;
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;
-    case 'paymentMethod': case 'accrue': section='finance'; break;
+    case 'paymentMethod': case 'accrue': case 'monthDiscount': section='finance'; break;
     case 'billing': return false; // only the owner chooses how tuition is counted
     case 'payroll': section='staff'; break;
     case 'stock': section=productSection(state.products.find(p=>p.id===payload.productId)); break;

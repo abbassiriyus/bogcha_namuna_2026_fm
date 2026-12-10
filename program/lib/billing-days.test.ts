@@ -68,3 +68,58 @@ test('closed months are not recalculated, and only the owner switches the billin
   // the settings form cannot switch it
   assert.equal(run(s,'settings',{name:'N',phone:'',address:'',billing:'month'}).settings.billing,'days');
 });
+
+test('a discount for one month only: fixed month, then by days, then taken away',()=>{
+  let s=nursery();
+  s=run(s,'save',{entity:'children',row:{...s.children[0],discount:300000}});
+  s=mark(s,'2026-11-02');
+  s=run(s,'accrue',{month:'2026-11'});
+  // the permanent discount: 2 800 000 - 300 000 every month
+  assert.equal(balance(s,'k'),2500000);
+  s=run(s,'monthDiscount',{childId:'k',month:'2026-11',amount:500000,note:'Aksiya'});
+  assert.equal(balance(s,'k'),2000000);
+  const line=s.ledger.find(l=>l.monthDiscount)!;
+  assert.throws(()=>run(s,'void',{id:line.id,reason:'x'}),/карточке/);
+  // only that month: December is the usual 2 500 000
+  s=mark(s,'2026-12-01');
+  s=run(s,'accrue',{month:'2026-12'});
+  assert.equal(balance(s,'k'),4500000);
+  // set again: the discount is changed, not added
+  s=run(s,'monthDiscount',{childId:'k',month:'2026-11',amount:200000,note:'Kamaytirildi'});
+  assert.equal(balance(s,'k'),4800000);
+  s=run(s,'monthDiscount',{childId:'k',month:'2026-11',amount:0,note:'Bekor'});
+  assert.equal(balance(s,'k'),5000000);
+  assert.throws(()=>run(s,'monthDiscount',{childId:'k',month:'2026-11',amount:2600000,note:'x'}),/превышать/);
+});
+
+test('by days a one-month discount lowers the daily price of that month only',()=>{
+  let s=run(nursery(),'billing',{mode:'days'});
+  for(const d of ['02','03','04','05','06'])s=mark(s,'2026-11-'+d);
+  assert.equal(balance(s,'k'),5*112000);
+  // 2 800 000 - 300 000 = 2 500 000 a month -> 100 000 a day
+  s=run(s,'monthDiscount',{childId:'k',month:'2026-11',amount:300000,note:'Ikki farzand'});
+  assert.equal(balance(s,'k'),500000);
+  assert.equal(childUsage(s,s.children[0],'2026-11').monthCost,500000);
+  s=mark(s,'2026-11-09');
+  assert.equal(balance(s,'k'),600000);
+  s=mark(s,'2026-12-01');
+  assert.equal(balance(s,'k'),600000+112000);
+  // finance staff without the owner may give it; a teacher may not
+  const teacher=roleViewer({id:'t',name:'Воспитатель',rights:{attendance:'edit',children:'view'}},'T');
+  const accountant=roleViewer({id:'a',name:'Бухгалтер',rights:{finance:'edit',children:'view'}},'A');
+  const action=(i:string)=>({id:'discount-by-'+i,type:'monthDiscount',payload:{childId:'k',month:'2026-12',amount:100000,note:'x'}});
+  assert.throws(()=>applyAction(s,teacher,action('t'),'t','owner@x'),AccessDenied);
+  assert.doesNotThrow(()=>applyAction(s,accountant,action('a'),'a','owner@x'));
+});
+
+test('the owner may count a month as another number of days; open months are recalculated',()=>{
+  let s=run(nursery(),'billing',{mode:'days'});
+  for(const d of ['02','03','04','05','06'])s=mark(s,'2026-11-'+d);
+  assert.equal(balance(s,'k'),5*112000);
+  s=run(s,'billing',{mode:'days',days:20});
+  // 2 800 000 / 20 = 140 000 a day
+  assert.equal(balance(s,'k'),5*140000);
+  assert.equal(childUsage(s,s.children[0],'2026-11').monthCost,700000);
+  assert.throws(()=>run(s,'billing',{mode:'days',days:40}),/от 1 до 31/);
+  assert.equal(run(s,'settings',{name:'N',phone:'',address:'',billingDays:5}).settings.billingDays,20);
+});

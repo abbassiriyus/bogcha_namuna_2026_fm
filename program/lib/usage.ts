@@ -6,7 +6,8 @@ import type { Row, State } from './model';
 // A daily tariff costs its own price per day. Only regular visits count ("Присутствует"; trial days are free).
 // This is a view for the owner: it does not change the charges and payments of the ledger.
 export { BILLING_DAYS } from './model.ts';
-import { BILLING_DAYS } from './model.ts';
+import { billingDays } from './model.ts';
+export { billingDays } from './model.ts';
 const counted = (status: string) => status === 'Присутствует';
 const tuitionPayment = (line: Row) => !line.void && (line.category === undefined || line.category === '' || line.category === 'Обучение');
 
@@ -52,7 +53,8 @@ export function schoolDays(month: string, from: string, week: 5 | 6) {
 export function childUsage(s: State, child: Row, month: string, forecast?: Forecast): ChildUsage {
   const daily = child.plan === 'За день';
   const tariff = Math.max(0, (Number(child.fee) || 0) - (Number(child.discount) || 0));
-  const rate = daily ? tariff : tariff / BILLING_DAYS;
+  const per = billingDays(s);
+  const rate = daily ? tariff : tariff / per;
   const last = lastDayOf(month);
   const from = String(child.start || '');
   const byMonth = new Map<string, Set<string>>();
@@ -61,9 +63,14 @@ export function childUsage(s: State, child: Row, month: string, forecast?: Forec
     const key = mark.date.slice(0, 7);
     (byMonth.get(key) ?? byMonth.set(key, new Set()).get(key)!).add(mark.date);
   }
-  const costOf = (days: number) => Math.round(daily ? days * rate : Math.min(days, BILLING_DAYS) * rate);
+  // a discount for one month only lowers that month (by days: its daily price)
+  const monthOff = (m: string) => Number(s.tuition?.[m + ':' + child.id]?.monthDiscount) || 0;
+  const costOf = (days: number, m: string) => {
+    const off = monthOff(m);
+    return Math.max(0, Math.round(daily ? days * rate - off : Math.min(days, per) * Math.max(0, tariff - off) / per));
+  };
   let cost = 0;
-  for (const days of byMonth.values()) cost += costOf(days.size);
+  for (const [m, days] of byMonth) cost += costOf(days.size, m);
   const monthDays = byMonth.get(month)?.size ?? 0;
   let paid = 0, monthPaid = 0;
   for (const line of s.ledger) {
@@ -73,7 +80,7 @@ export function childUsage(s: State, child: Row, month: string, forecast?: Forec
     paid += sign * line.amount;
     if (line.date.startsWith(month)) monthPaid += sign * line.amount;
   }
-  const left = paid - cost, monthCost = costOf(monthDays);
+  const left = paid - cost, monthCost = costOf(monthDays, month);
 
   // Days still to come: school days from today (or the start date) to the end of the month that have no mark yet.
   let aheadDays = 0;
@@ -82,7 +89,7 @@ export function childUsage(s: State, child: Row, month: string, forecast?: Forec
     const begin = [forecast.today, from, month + '-01'].sort().at(-1)!;
     aheadDays = schoolDays(month, begin, forecast.week).filter(day => !marked.has(day)).length;
   }
-  const endMonthDays = monthDays + aheadDays, endMonthCost = costOf(endMonthDays);
+  const endMonthDays = monthDays + aheadDays, endMonthCost = costOf(endMonthDays, month);
   return {
     child, daily, rate, monthDays, monthCost, monthPaid, paid, cost, left,
     paidDays: rate > 0 ? Math.floor(Math.max(0, paid) / rate + 1e-9) : 0,

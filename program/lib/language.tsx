@@ -55,7 +55,9 @@ export function useInterface() {
     const text = entry.note ?? '';
     if (!entry.key || language === 'ru') return text;
     const days = /^Посещения: (\d+) дн\.$/.exec(text);
-    return days ? `${tr('Посещения:')} ${days[1]} ${tr('дн.')}` : tr(text);
+    if (days) return `${tr('Посещения:')} ${days[1]} ${tr('дн.')}`;
+    const discount = /^(Скидка на месяц(?: снята)?): ([\s\S]*)$/.exec(text);
+    return discount ? `${tr(discount[1])}: ${discount[2]}` : tr(text);
   }
   const money = (value: number) => numberFormats[language].format(value);
   const short = (value: number) => value >= 1e6 ? `${money(Math.round(value / 1e4) / 100)} ${tr('млн')}` : money(value);
