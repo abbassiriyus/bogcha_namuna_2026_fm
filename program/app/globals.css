@@ -120,3 +120,7 @@ tr.totalrow td{background:#f3f6ff}
 .billingdays label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#617093}
 .billingdays input{width:90px}
 .billingdays small{flex-basis:100%;font-size:11px;color:#89928f}
+/* Sign-out and the Windows program. */
+.topactions .logout{display:inline-flex;align-items:center;justify-content:center;color:#617093;text-decoration:none}
+.sidebarbottom .sidelink{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;border-radius:12px;color:#617093;text-decoration:none;font-size:12px;font-weight:600}
+.sidebarbottom .sidelink:hover{background:#f3f6ff;color:var(--ink)}

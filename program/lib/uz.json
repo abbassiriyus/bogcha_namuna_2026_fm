@@ -764,5 +764,9 @@
   "Пересчитать все открытые месяцы с новым числом дней?": "Barcha ochiq oylar yangi kun soni bilan qayta hisoblansinmi?",
   "Число дней в месяце: от 1 до 31": "Oydagi kunlar soni: 1 dan 31 gacha",
   "Скидка на месяц снята": "Oylik chegirma olib tashlandi",
-  "Таких детей нет": "Bunday bolalar yo‘q"
+  "Таких детей нет": "Bunday bolalar yo‘q",
+  "Выйти": "Chiqish",
+  "Выйти из системы?": "Tizimdan chiqasizmi?",
+  "Программа для Windows": "Windows uchun dastur",
+  "Скачать программу для компьютера с Windows": "Windows kompyuter uchun dasturni yuklab olish"
 }
