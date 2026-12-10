@@ -2,11 +2,13 @@
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {Check, KeyRound, Pencil, Plus, ShieldCheck, UserRound, X} from 'lucide-react';
 import {useInterface} from '../lib/language';
-import {emptyBook, sections, type AccessRole, type Membership, type Rights, type Section} from '../lib/roles';
+import {addableSections, coverageManagerRights, emptyBook, sections, type AccessRole, type Membership, type Rights, type Section} from '../lib/roles';
 import type {Row,State} from '../lib/model';
 
+// Ready-made role: runs the register and enrols children; corrections stay with the administrator.
+const COVERAGE='Менеджер охвата';
 type Action=(type:string,payload:Row,onFailure?:(message:string)=>void)=>Promise<boolean>;
-type Editor={kind:'role';role?:AccessRole}|{kind:'member';staff:Row;member?:Membership}|{kind:'delete';role:AccessRole}|{kind:'revoke';staff:Row};
+type Editor={kind:'role';role?:AccessRole;preset?:{name:string;rights:Rights}}|{kind:'member';staff:Row;member?:Membership}|{kind:'delete';role:AccessRole}|{kind:'revoke';staff:Row};
 function Dialog({title,busy,close,children}:{title:string;busy:boolean;close:()=>void;children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null),{tr}=useInterface();
   useEffect(()=>{const el=ref.current!;el.showModal();return ()=>el.close()},[]);
@@ -16,11 +18,12 @@ function Dialog({title,busy,close,children}:{title:string;busy:boolean;close:()=
 }
 function AccessEditor({editor,roles,groups,act,busy,close}:{editor:Editor;roles:AccessRole[];groups:Row[];act:Action;busy:boolean;close:()=>void}){
   const {tr}=useInterface(),editingRole=editor.kind==='role'?editor.role:undefined,member=editor.kind==='member'?editor.member:undefined;
-  const [rights,setRights]=useState<Rights>({...editingRole?.rights}),[saving,setSaving]=useState(false),[error,setError]=useState('');
+  const preset=editor.kind==='role'?editor.preset:undefined;
+  const [rights,setRights]=useState<Rights>({...(editingRole?.rights??preset?.rights)}),[saving,setSaving]=useState(false),[error,setError]=useState('');
   const pending=busy||saving;
   const title=editor.kind==='role'?(editingRole?'Изменить роль':'Создать роль'):editor.kind==='member'?(member?'Изменить доступ':'Назначить роль'):editor.kind==='delete'?'Удалить роль?':'Отозвать доступ?';
   const submitLabel=editor.kind==='delete'?'Удалить роль':editor.kind==='revoke'?'Отозвать доступ':'Сохранить';
-  function select(id:Section,value:string){setRights(old=>{const next={...old};if(value==='view'||value==='edit')next[id]=value;else delete next[id];return next;});}
+  function select(id:Section,value:string){setRights(old=>{const next={...old};if(value==='view'||value==='edit'||value==='add')next[id]=value;else delete next[id];return next;});}
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(pending)return;
     const data=new FormData(event.currentTarget);setSaving(true);setError('');
@@ -36,12 +39,13 @@ function AccessEditor({editor,roles,groups,act,busy,close}:{editor:Editor;roles:
   return <Dialog title={title} busy={pending} close={close}><form onSubmit={save}>
     <div className="access-dialog-body">
       {editor.kind==='role'&&<>
-        <label className="access-field">{tr('Название роли')}<input name="name" type="text" required maxLength={60} defaultValue={editingRole?.name??''} placeholder={tr('Например, воспитатель')} autoFocus/></label>
+        <label className="access-field">{tr('Название роли')}<input name="name" type="text" required maxLength={60} defaultValue={editingRole?.name??(preset?tr(preset.name):'')} placeholder={tr('Например, воспитатель')} autoFocus/></label>
         <h3 className="access-rights-title">{tr('Права по разделам')}</h3>
         <div className="access-rules">{sections.map(section=><label className="access-rule" key={section.id}>
           <span><strong>{tr(section.title)}</strong><small>{tr(section.detail)}</small></span>
           <select disabled={pending} aria-label={tr(section.title)} value={rights[section.id]??'none'} onChange={e=>select(section.id,e.target.value)}>
             <option value="none">{tr('Нет доступа')}</option><option value="view">{tr('Только просмотр')}</option>
+            {addableSections.includes(section.id)&&<option value="add">{tr('Только внесение, без изменения')}</option>}
             {!['reports','crmReports'].includes(section.id)&&<option value="edit">{tr('Просмотр и изменение')}</option>}
           </select></label>)}</div>
       </>}
@@ -65,13 +69,14 @@ export function RoleManager({state,act,busy,onStaff}:{state:State;act:Action;bus
   const staff=state.staff.filter(s=>s.status==='Работает'||book.members.some(m=>m.staffId===s.id));
   const roleLabel=(r:AccessRole)=>r.id.startsWith('demo-')?tr(r.name):r.name;
   return <div className="access-page"><div className="pagehead"><div><h1>{tr('Роли и права')}</h1><p>{tr('Только администратор определяет права и назначает роли сотрудникам.')}</p></div>
-    <button className="primary" onClick={()=>setEditor({kind:'role'})}><Plus size={17}/>{tr('Создать роль')}</button></div>
+    <div className="actions">{!book.roles.some(r=>[COVERAGE,tr(COVERAGE)].includes(r.name))&&<button onClick={()=>setEditor({kind:'role',preset:{name:COVERAGE,rights:coverageManagerRights}})}><Plus size={17}/>{tr(COVERAGE)}</button>}
+    <button className="primary" onClick={()=>setEditor({kind:'role'})}><Plus size={17}/>{tr('Создать роль')}</button></div></div>
     <section className="panel access-panel">
       <div className="access-tabs" role="group" aria-label={tr('Управление доступом')}><button aria-pressed={tab==='roles'} onClick={()=>setTab('roles')}><ShieldCheck size={17}/>{tr('Роли')}</button><button aria-pressed={tab==='members'} onClick={()=>setTab('members')}><UserRound size={17}/>{tr('Доступ сотрудников')}</button></div>
       {tab==='roles'?<>
         <div className="access-owner"><span className="access-emblem"><ShieldCheck size={22}/></span><div><h3>{tr('Администратор')}</h3><p>{tr('Владелец сада имеет доступ ко всем разделам и управлению ролями.')}</p></div></div>
         {book.roles.map(role=>{const count=book.members.filter(m=>m.roleId===role.id).length;return <article className="access-row" key={role.id}>
-          <div><h3>{roleLabel(role)}</h3><p>{tr('Назначено сотрудникам')} · {count}</p><div className="access-tags">{sections.filter(s=>role.rights[s.id]).map(s=><span key={s.id}>{tr(s.title)} · {tr(role.rights[s.id]==='edit'?'Изменение':'Просмотр')}</span>)}{!Object.keys(role.rights).length&&<small>{tr('Нет доступных разделов')}</small>}</div></div>
+          <div><h3>{roleLabel(role)}</h3><p>{tr('Назначено сотрудникам')} · {count}</p><div className="access-tags">{sections.filter(s=>role.rights[s.id]).map(s=><span key={s.id}>{tr(s.title)} · {tr(role.rights[s.id]==='edit'?'Изменение':role.rights[s.id]==='add'?'Только внесение':'Просмотр')}</span>)}{!Object.keys(role.rights).length&&<small>{tr('Нет доступных разделов')}</small>}</div></div>
           <div className="actions"><button aria-label={tr('Изменить роль')+' · '+roleLabel(role)} onClick={()=>setEditor({kind:'role',role})}><Pencil size={14}/>{tr('Изменить')}</button>{!count&&<button className="textbtn" onClick={()=>setEditor({kind:'delete',role})}>{tr('Удалить роль')}</button>}</div>
         </article>})}
         {!book.roles.length&&<div className="access-empty"><KeyRound size={22}/><h3>{tr('Создайте первую роль для сотрудников')}</h3><p>{tr('Выберите, какие разделы сотрудник сможет просматривать и изменять.')}</p></div>}

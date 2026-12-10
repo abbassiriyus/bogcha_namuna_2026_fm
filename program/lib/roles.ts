@@ -16,7 +16,12 @@ export const sections = [
   {id:'reports', title:'Отчёты', detail:'Сводные суммы и посещаемость за месяц'},
 ] as const;
 export type Section = typeof sections[number]['id'];
-export type Rights = Partial<Record<Section,'view'|'edit'>>;
+export type Level = 'view'|'add'|'edit';
+export type Rights = Partial<Record<Section,Level>>;
+// "add" records new entries (attendance marks, arrival/departure times, child cards)
+// but never changes existing ones. Corrections stay with the administrator or an editor.
+export const addableSections:readonly Section[] = ['attendance','children'];
+export const coverageManagerRights:Rights = {attendance:'add',children:'add',groups:'view'};
 export type AccessRole = {id:string; name:string; rights:Rights};
 export type Membership = {staffId:string; email:string; roleId:string; groupIds?:string[]; userId?:string};
 export type AccessBook = {ownerId?:string; roles:AccessRole[]; members:Membership[]};
@@ -33,6 +38,9 @@ export function mayRead(viewer:Viewer, section:string) {
 }
 export function mayWrite(viewer:Viewer, section:string) {
   return viewer.kind==='admin' || (viewer.kind==='staff' && viewer.rights[section as Section]==='edit');
+}
+export function mayAdd(viewer:Viewer, section:string) {
+  return mayWrite(viewer,section) || (viewer.kind==='staff' && addableSections.includes(section as Section) && viewer.rights[section as Section]==='add');
 }
 export function mayOpen(viewer:Viewer,page:string) {
   if(page==='home') return viewer.kind!=='none';
@@ -70,8 +78,11 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
   }
   let section:Section|undefined;
   switch(action.type){
-    case 'save': section=Object.hasOwn(entitySections,payload.entity)?entitySections[payload.entity]:undefined; break;
-    case 'attendance': section='attendance'; break;
+    case 'save':
+      section=Object.hasOwn(entitySections,payload.entity)?entitySections[payload.entity]:undefined;
+      if(section==='children'&&!mayWrite(viewer,section))return mayAdd(viewer,section)&&!state.children.some(c=>c.id===payload.row?.id);
+      break;
+    case 'attendance': case 'arrival': return mayAdd(viewer,'attendance');
     case 'ledger': section=ledgerSection(payload.type); break;
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;
     case 'paymentMethod': case 'accrue': section='finance'; break;

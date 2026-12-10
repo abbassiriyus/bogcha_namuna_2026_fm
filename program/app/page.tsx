@@ -4,7 +4,7 @@ import { LanguageProvider, LanguageSwitch, useInterface } from '../lib/language'
 import { uzbekDemoView } from '../lib/demo-uz';
 import { SalesDesk } from '../components/crm';
 import { AdvanceLink,AdmissionPicker } from '../components/crm-finance';
-import { calendarRows } from '../lib/crm-data';
+import { calendarRows, localNow } from '../lib/crm-data';
 import { ContactRound } from 'lucide-react';
 import { AttendanceRegister } from '../components/attendance-register';
 import { PaymentMethodField } from '../components/payment-method-field';
@@ -13,7 +13,7 @@ import {State,Row,empty,today,balance,stockBalance,reduce,netCharges,isAttendanc
 import { calendarMonths as months } from '../lib/attendance-register';
 import { RoleManager } from '../components/role-manager';
 import { AccessGate,StaffHome,StaffReports } from '../components/account-access';
-import { administrator, noAccess, roleViewer, mayRead, mayWrite, mayOpen, actionAllowed, ledgerSection, type Viewer } from '../lib/roles';
+import { administrator, noAccess, roleViewer, mayRead, mayWrite, mayAdd, mayOpen, actionAllowed, ledgerSection, type Viewer } from '../lib/roles';
 import { applyAction, demoWithRoles, visibleState } from '../lib/role-state';
 const nav=[['home','Обзор',LayoutDashboard],['crm','CRM',ContactRound],['children','Дети и родители',Users],['groups','Группы',Shapes],['attendance','Посещаемость',CalendarCheck],['tabel','Табель посещаемости',CalendarDays],['finance','Оплата и начисления',Wallet],['expenses','Расходы',Receipt],['staff','Сотрудники',UserRound],['food','Питание',UtensilsCrossed],['stock','Склад продуктов',Package],['reports','Отчёты',ChartNoAxesCombined],['settings','Настройки',Settings],['roles','Роли и права',ShieldCheck]] as const;
 const labels:Row={charge:'Начисление',payment:'Оплата',credit:'Перерасчёт / скидка',refund:'Возврат',expense:'Расход',salary:'Начисление зарплаты',salarypay:'Выплата зарплаты'};
@@ -32,7 +32,7 @@ function NurseryApp(){
  const latestRead=useRef(0);
  const selectedDemoRole=demoRecords?.access?.roles.find(r=>r.id===demoRole);
  const viewer=demoRecords?(selectedDemoRole?roleViewer(selectedDemoRole,'Демо-сотрудник',demoRole==='demo-sales'?'s1':'s0',demoRole==='demo-educator'?[demoRecords!.groups[0].id]:undefined):administrator()):account;
- const admin=viewer.kind==='admin',read=(section:string)=>mayRead(viewer,section),write=(section:string)=>mayWrite(viewer,section);
+ const admin=viewer.kind==='admin',read=(section:string)=>mayRead(viewer,section),write=(section:string)=>mayWrite(viewer,section),add=(section:string)=>mayAdd(viewer,section);
  const page=mayOpen(viewer,requestedPage)?requestedPage:'home';
  const s=useMemo(()=>{
   if(!demoRecords)return records;
@@ -115,29 +115,31 @@ function NurseryApp(){
  const children=s.children.filter(c=>(!group||c.groupId===group)&&(!query||(c.name+' '+c.parent+' '+c.phone).toLowerCase().includes(query.toLowerCase()))&&(filter==='Все'||(filter==='С долгом'?balance(s,c.id)>0:c.status===filter)));
  const dayRoster=calendarRows(s,date);
  const attendanceRows=dayRoster.children.filter(c=>(!group||group===c.groupId)&&((c.status==='Посещает'&&c.start<=date)||c.trialDays?.[date]||dayRoster.attendance.some(a=>a.childId===c.id&&a.date===date)));
- const bulkAttendanceIds = attendanceRows.filter(c => c.status === 'Посещает' && c.start <= date && !c.trialDays?.[date] && !present.some(mark => mark.childId === c.id)).map(c => c.id);
+ const dayMark = (childId: string) => dayRoster.attendance.find(a => a.childId === childId && a.date === date);
+ const bulkAttendanceIds = attendanceRows.filter(c => c.status === 'Посещает' && c.start <= date && !c.trialDays?.[date] && !present.some(mark => mark.childId === c.id) && (write('attendance') || !dayMark(c.id))).map(c => c.id);
+ const isToday = date === today();
  const attendanceMonth = date.slice(0,7);
  const attendanceLocked = s.closed.includes(attendanceMonth);
  const chargesForAttendanceMonth = (childId: string) => netCharges(valid.filter(l => l.childId === childId && l.date.startsWith(attendanceMonth)));
  function openFinanceForAttendance() { setMonth(attendanceMonth); go('finance'); }
- function edit(entity:string,row?:Row){if(!write(({menus:'food',products:'stock'} as Row)[entity]||entity))return;if(entity==='children'&&!s.groups.length){say('Сначала добавьте группу');go('groups');return;}setModal({kind:'entity',entity,row:row||{}});}
+ function edit(entity:string,row?:Row){if(!write(({menus:'food',products:'stock'} as Row)[entity]||entity)&&!(entity==='children'&&!row?.id&&add('children')))return;if(entity==='children'&&!s.groups.length){say('Сначала добавьте группу');go('groups');return;}setModal({kind:'entity',entity,row:row||{}});}
  function payment(childId?:string,type='payment'){if(!write(ledgerSection(type)||''))return;if(['payment','charge','credit','refund'].includes(type)&&!s.children.length){say('Сначала добавьте ребёнка');return;}setModal({kind:'ledger',type,childId});}
  const monthPicker=<input aria-label={tr("Месяц отчёта")} type="month" value={month} onChange={e=>setMonth(e.target.value)}/>;
  const groupPicker=<select aria-label={tr("Группа")} value={group} onChange={e=>setGroup(e.target.value)}><option value="">{tr("Все группы")}</option>{s.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>;
- const Empty=({text,action,onClick}:{text:string,action?:string,onClick?:()=>void})=><div className="empty"><Flower2 size={34}/><h3>{tr(text)}</h3>{write(page)&&<p>{tr("Добавьте первую запись, чтобы начать учёт")}</p>}{action&&write(page)&&<button className="primary" onClick={onClick}><Plus size={16}/>{tr(action)}</button>}</div>;
+ const Empty=({text,action,onClick}:{text:string,action?:string,onClick?:()=>void})=><div className="empty"><Flower2 size={34}/><h3>{tr(text)}</h3>{write(page)&&<p>{tr("Добавьте первую запись, чтобы начать учёт")}</p>}{action&&(write(page)||page==='children'&&add('children'))&&<button className="primary" onClick={onClick}><Plus size={16}/>{tr(action)}</button>}</div>;
  function exportData(){
   let headings: string[], body: any[][];
   if(page==='children'){
    headings=['Ребёнок','Группа','Родитель','Телефон','Статус',...(read('finance')?['Баланс']:[])];
    body=children.map(c=>[c.name,groupName(c.groupId),c.parent,c.phone,tr(c.status),...(read('finance')?[balance(s,c.id)]:[])]);
   }else if(page==='attendance'){
-   headings=['Дата','Ребёнок','Группа','Статус',...(read('finance')?['Тип тарифа','Тариф, сум','За выбранный день, сум','Начислено за месяц','Баланс']:[])];
+   headings=['Дата','Ребёнок','Группа','Статус','Пришёл','Ушёл',...(read('finance')?['Тип тарифа','Тариф, сум','За выбранный день, сум','Начислено за месяц','Баланс']:[])];
    body=attendanceRows.map(c=>{
-    const status=dayRoster.attendance.find(a=>a.childId===c.id&&a.date===date)?.status||'Не отмечен';
-    if(!read('finance'))return [date,c.name,groupName(c.groupId),tr(status)];
+    const record=dayMark(c.id),status=record?.status||'Не отмечен',base=[date,c.name,groupName(c.groupId),tr(status),record?.arrived??'',record?.left??''];
+    if(!read('finance'))return base;
     const terms=visitTerms(s,c,date);
     const dayAmount = status === 'Пробный день' ? 0 : terms.plan === 'За день' && status !== 'Не отмечен' ? (status === 'Присутствует' ? terms.rate : 0) : '';
-    return [date,c.name,groupName(c.groupId),tr(status),tr(terms.plan),terms.rate,dayAmount,chargesForAttendanceMonth(c.id),balance(s,c.id)];
+    return [...base,tr(terms.plan),terms.rate,dayAmount,chargesForAttendanceMonth(c.id),balance(s,c.id)];
    });
   }else{
    headings=['Дата','Операция','Ребёнок / сотрудник','Сумма','Тип оплаты','Категория','Комментарий','Отмена'];
@@ -145,7 +147,7 @@ function NurseryApp(){
   }
   download(`namuna-${page}-${page==='attendance'?date:month}.csv`,csv([headings.map(tr),...body]));say('Файл CSV для Excel подготовлен');
  }
- const Header=({title,sub,action,onClick,extra}:{title:string,sub:string,action?:string,onClick?:()=>void,extra?:React.ReactNode})=><div className="pagehead"><div><h1>{tr(title)}</h1><p>{tr(sub)}</p></div><div className="actions">{(admin||['children','attendance','finance','expenses','staff'].includes(page))&&<button onClick={exportData}><Download size={16}/>{tr("Экспорт")}</button>}{write(page)&&extra}{action&&write(page)&&<button className="primary" onClick={onClick}><Plus size={17}/>{tr(action)}</button>}</div></div>;
+ const Header=({title,sub,action,onClick,extra}:{title:string,sub:string,action?:string,onClick?:()=>void,extra?:React.ReactNode})=><div className="pagehead"><div><h1>{tr(title)}</h1><p>{tr(sub)}</p></div><div className="actions">{(admin||['children','attendance','finance','expenses','staff'].includes(page))&&<button onClick={exportData}><Download size={16}/>{tr("Экспорт")}</button>}{write(page)&&extra}{action&&(write(page)||page==='children'&&add('children'))&&<button className="primary" onClick={onClick}><Plus size={17}/>{tr(action)}</button>}</div></div>;
  const FinancialTable=({rows}:{rows:Row[]})=><div className="tablewrap"><table><thead><tr><th>{tr("Операция")}</th><th>{tr("Ребёнок / назначение")}</th><th>{tr("Дата")}</th><th>{tr("Тип оплаты")}</th><th>{tr("Сумма, сум")}</th><th></th></tr></thead><tbody>{rows.map(l=><tr key={l.id} className={l.void?'void':''}><td><span className={'badge '+(['payment'].includes(l.type)?'green':['charge','salary'].includes(l.type)?'purple':'orange')}>{tr(labels[l.type])}</span>{l.void&&<small>{tr("Отменено: ")}{tr(l.reason||'')}</small>}</td><td><strong>{l.childId?childName(l.childId):l.staffId?staffName(l.staffId):tr(l.category)}</strong><small>{note(l)}</small></td><td>{l.date.split('-').reverse().join('.')}</td><td>{paymentMethodLabel(l.method||'',language)||'—'}</td><td className="numeric">{money(l.amount)}</td><td>{!l.void&&read('attendance')&&isAttendanceEntry(l)&&<button className="iconbtn" aria-label={tr('Открыть посещаемость')} title={tr('Открыть посещаемость')} onClick={()=>{setDate(l.date);setGroup('');go('attendance')}}><CalendarCheck size={16}/></button>}{!l.void&&write(ledgerSection(l.type)||'')&&!isAttendanceEntry(l)&&<button className="iconbtn" aria-label={tr("Отменить операцию")} onClick={()=>setModal({kind:'void',id:l.id})}><X size={15}/></button>}</td></tr>)}</tbody></table>{!rows.length&&<Empty text="Операций за период нет"/>}</div>;
  if(!demoMode&&account.kind==='none')return <AccessGate ready={ready} error={error} status={httpStatus} openDemo={switchMode} retry={load} requested={requestedPage}/>;
  return <div className="app"><aside className={'sidebar '+(mobile?'visible':'')}><a className="brand" href="#" onClick={e=>{e.preventDefault();go('home')}}><img className="brandlogo" src="/namuna-logo.png" alt={tr("Namuna — логотип детского сада")} width="1772" height="945"/><small className="brandcaption">{tr("BABY · ДЕТСКИЙ САД")}</small></a><div className="workspace"><span className="workspaceicon">N</span><div>{tr("Мой детский сад")}<small>{tr("Ташкент · основной филиал")}</small></div><ChevronRight size={14}/></div><div className="navlabel">{tr("УПРАВЛЕНИЕ")}</div><nav>{nav.filter(([id])=>mayOpen(viewer,id)).map(([id,label,Icon])=><React.Fragment key={id}>{id==='finance'&&<div className="navlabel">{tr("ФИНАНСЫ И РЕСУРСЫ")}</div>}{id==='reports'&&<div className="navlabel">{tr("АНАЛИТИКА")}</div>}<button className={page===id?'selected':''} onClick={()=>go(id)}><Icon size={19}/><span>{tr(label)}</span>{id==='children'&&<em>{s.children.length}</em>}</button></React.Fragment>)}</nav><div className="sidebarbottom"><div className="care"><Sun size={23}/><strong>{tr("Забота начинается")}<br/>{tr("с порядка")}</strong><p>{tr("Всё важное о вашем садике")}<br/>{tr("в одном месте.")}</p></div><button className="profile" onClick={()=>go(admin?'settings':'home')}><span className="avatar sage">{admin?tr('Ф'):initials(tr(viewer.name))}</span><span><strong>{admin?tr("Владелец сада"):tr(viewer.name)}</strong><small>{tr(viewer.roleName)}</small></span><Settings size={17}/></button></div></aside>
@@ -164,7 +166,7 @@ function NurseryApp(){
  <section className="panel"><div className="panelhead"><div><h3>{tr("Последние платежи")}</h3><p>{tr("Последние поступления от родителей")}</p></div><button className="textbtn" onClick={()=>go('finance')}>{tr("Все операции ")}<ArrowUpRight size={15}/></button></div><FinancialTable rows={valid.filter(x=>x.type==='payment').slice(-4).reverse()}/></section></>}
  {page==='children'&&<><Header title="Дети и родители" sub={`${s.children.length} ${tr("детей · карточки, контакты и лицевые счета")}`} action="Добавить ребёнка" onClick={()=>edit('children')}/><section className="panel"><div className="toolbar"><div className="search"><Search size={17}/><input placeholder={tr("Имя ребёнка, родитель или телефон")} value={query} onChange={e=>setQuery(e.target.value)}/></div>{groupPicker}<select value={filter} onChange={e=>setFilter(e.target.value)} aria-label={tr("Статус")}><option value={"Все"}>{tr("Все")}</option><option value={"Посещает"}>{tr("Посещает")}</option><option value={"Ожидание"}>{tr("Ожидание")}</option><option value={"Выбыл"}>{tr("Выбыл")}</option>{read('finance')&&<option value={"С долгом"}>{tr("С долгом")}</option>}</select></div><div className="tablewrap"><table><thead><tr><th>{tr("Ребёнок")}</th><th>{tr("Группа")}</th><th>{tr("Родитель")}</th><th>{tr("Тариф, сум")}</th>{read('finance')&&<th>{tr("Баланс")}</th>}<th>{tr("Статус")}</th><th></th></tr></thead><tbody>{children.map((c,i)=>{const b=balance(s,c.id);return <tr key={c.id}><td><button className="person" onClick={()=>setModal({kind:'child',row:c})}><span className={'avatar '+['peach','purple','sage','yellow'][i%4]}>{initials(c.name)}</span><div><strong>{c.name}</strong><small>{c.birth.split('-').reverse().join('.')}</small></div></button></td><td>{groupName(c.groupId)}</td><td><strong>{c.parent||'—'}</strong><small>{c.phone}</small></td><td>{money(c.fee-c.discount)}<small>{tr(c.plan==='За день'?'в день':'в месяц')}</small></td>{read('finance')&&<td><span className={b>0?'debttext':'goodtext'}>{tr(b===0?'Оплачено':money(Math.abs(b)))}</span><small>{tr(b>0?'долг':b<0?'аванс':'')}</small></td>}<td><span className={'badge '+(c.status==='Посещает'?'green':'neutral')}>{tr(c.status)}</span></td><td>{write('children')&&<button className="iconbtn" onClick={()=>edit('children',c)} aria-label={tr("Редактировать ребёнка")}><MoreHorizontal size={19}/></button>}</td></tr>})}</tbody></table>{!children.length&&<Empty text="Пока нет детей по выбранным условиям" action="Добавить ребёнка" onClick={()=>edit('children')}/>}</div></section></>}
  {page==='groups'&&<><Header title="Группы" sub={`${groupChildrenTotal} ${tr("детей ·")} ${capacity} ${tr("мест ·")} ${Math.max(0,capacity-groupChildrenTotal)} ${tr("свободно")}`} action="Новая группа" onClick={()=>edit('groups')}/><div className="cards">{s.groups.map((g,i)=>{const n=s.groupSizes?.[g.id]??active.filter(c=>c.groupId===g.id).length;return <section className="panel groupcard" key={g.id}><div className="sectionline"><span className={'groupicon '+['peach','purple','sage'][i%3]}><Shapes/></span>{write('groups')&&<button className="iconbtn" onClick={()=>edit('groups',g)} aria-label={tr("Редактировать группу")}><MoreHorizontal/></button>}</div><h2>{g.name}</h2><p>{g.age}</p><p className="teacher"><UserRound size={16}/>{g.teacher||tr('Воспитатель не назначен')}</p><div className="sectionline"><strong>{n}{tr(" из ")}{g.capacity}{tr(" мест")}</strong><span>{Math.round(n/g.capacity*100)}%</span></div><div className="progress"><i style={{width:n/g.capacity*100+'%'}}/></div>{read('children')&&<button className="wide" onClick={()=>{go('children');setGroup(g.id)}}>{tr("Посмотреть детей ")}<ArrowUpRight size={16}/></button>}</section>})}</div>{!s.groups.length&&<section className="panel"><Empty text="Группы вашего детского сада" action="Создать группу" onClick={()=>edit('groups')}/></section>}</>}
- {page==='tabel'&&<AttendanceRegister state={s} month={registerMonth} today={today()} groupId={group} busy={busy} canEdit={write('attendance')}
+ {page==='tabel'&&<AttendanceRegister state={s} month={registerMonth} today={today()} groupId={group} busy={busy} canEdit={write('attendance')} canAdd={add('attendance')}
   onMonth={setRegisterMonth} onGroup={setGroup} onDaily={()=>go('attendance')}
   onMark={(day,childId,status)=>act('attendance',{date:day,children:[childId],status})}
   onExport={(period,rows)=>{download('NAMUNA-BABY-tabel-'+period+'.csv',csv(rows));say('Файл CSV для Excel подготовлен')}}/>}
@@ -174,19 +176,26 @@ function NurseryApp(){
    <div className="toolbar">
     <input type="date" aria-label={tr('Дата посещаемости')} value={date} max={today()} onChange={e=>{if(e.target.value)setDate(e.target.value)}}/>{groupPicker}
     <span className="badge green">{tr('Присутствуют: ')}{dayRoster.attendance.filter(a=>a.date===date&&isPresent(a.status)&&attendanceRows.some(c=>c.id===a.childId)).length}</span>
-    {write('attendance')&&<button className="primary" disabled={busy||attendanceLocked||!bulkAttendanceIds.length} onClick={()=>act('attendance',{date,children:bulkAttendanceIds,status:'Присутствует',keepTrialDays:true})}><Check size={16}/>{tr('Отметить всех')}</button>}
+    {add('attendance')&&<button className="primary" disabled={busy||attendanceLocked||!bulkAttendanceIds.length} onClick={()=>act('attendance',{date,children:bulkAttendanceIds,status:'Присутствует',keepTrialDays:true})}><Check size={16}/>{tr('Отметить всех')}</button>}
     <button onClick={()=>go('tabel')}><CalendarDays size={16}/>{tr('Табель за месяц')}</button>
     {read('finance')&&<button className="textbtn" onClick={openFinanceForAttendance}>{tr('Оплата и начисления')}<ArrowUpRight size={15}/></button>}
    </div>
    {attendanceLocked&&<div className="info">{tr('Месяц закрыт от изменений.')}</div>}
    <div className="tablewrap"><table className="attendance-table"><thead><tr>
-    <th>{tr('Ребёнок')}</th><th>{tr('Отметка за день')}</th>{read('finance')&&<><th>{tr('Начислено за месяц')}</th><th>{tr('Лицевой счёт')}</th></>}
+    <th>{tr('Ребёнок')}</th><th>{tr('Отметка за день')}</th><th>{tr('Пришёл')}</th><th>{tr('Ушёл')}</th>{read('finance')&&<><th>{tr('Начислено за месяц')}</th><th>{tr('Лицевой счёт')}</th></>}
    </tr></thead><tbody>{attendanceRows.map(c=>{
-    const mark=dayRoster.attendance.find(a=>a.childId===c.id&&a.date===date)?.status||'Не отмечен';
+    const record=dayMark(c.id),mark=record?.status||'Не отмечен';
     const terms=visitTerms(s,c,date), owed=balance(s,c.id);
+    const canMark=write('attendance')||(add('attendance')&&mark==='Не отмечен');
+    const times={arrived:{label:'Пришёл',open:mark==='Не отмечен'||mark==='Присутствует'&&!record?.arrived},left:{label:'Ушёл',open:mark==='Присутствует'&&!record?.left}};
     return <tr key={c.id}>
      <td className="attendance-child">{read('children')&&!c.guest?<button className="person" onClick={()=>setModal({kind:'child',row:c})}><strong>{c.name}</strong></button>:<strong>{c.name}</strong>}<small>{groupName(c.groupId)}</small>{c.allergy&&<span className="badge orange">{c.allergy}</span>}</td>
-     <td data-label={tr('Отметка за день')}><select disabled={busy||attendanceLocked||!write('attendance')} aria-label={tr('Посещаемость')+' '+c.name} value={mark} onChange={e=>act('attendance',{date,children:[c.id],status:e.target.value})}>{attendanceStatuses.filter(t=>!c.trialDays?.[date]||t==='Пробный день'||t==='Не отмечен').map(t=><option key={t} value={t}>{tr(t)}</option>)}</select></td>
+     <td data-label={tr('Отметка за день')}><select disabled={busy||attendanceLocked||!canMark} aria-label={tr('Посещаемость')+' '+c.name} value={mark} onChange={e=>act('attendance',{date,children:[c.id],status:e.target.value})}>{attendanceStatuses.filter(t=>!c.trialDays?.[date]||t==='Пробный день'||t==='Не отмечен').map(t=><option key={t} value={t}>{tr(t)}</option>)}</select></td>
+     {(['arrived','left'] as const).map(kind=><td key={kind} data-label={tr(times[kind].label)} className="attendance-time">{c.guest?'—'
+      :write('attendance')&&!attendanceLocked&&(record?.[kind]||times[kind].open&&!isToday)?<input type="time" key={record?.[kind]??''} disabled={busy} aria-label={tr(times[kind].label)+' '+c.name} defaultValue={record?.[kind]??''} onBlur={e=>{if(e.currentTarget.value!==(record?.[kind]??''))void act('arrival',{date,childId:c.id,kind,time:e.currentTarget.value})}}/>
+      :record?.[kind]?<strong>{record[kind]}</strong>
+      :add('attendance')&&isToday&&times[kind].open&&!attendanceLocked?<button disabled={busy} onClick={()=>act('arrival',{date,childId:c.id,kind,time:localNow().slice(11)})}>{tr(kind==='arrived'?'Отметить приход':'Отметить уход')}</button>
+      :<span className="muted">—</span>}</td>)}
      {read('finance')&&<><td data-label={tr('Начислено за месяц')}><div><strong>{money(chargesForAttendanceMonth(c.id))} {tr('сум')}</strong><small>{mark==='Пробный день' ? tr('Пробный день — 0 сум') : money(terms.rate)+' '+tr('сум')+' '+tr(terms.plan==='За день'?'в день':'в месяц')}</small></div></td>
      <td data-label={tr('Лицевой счёт')}><div><strong className={owed>0?'debttext':'goodtext'}>{owed===0?tr('Долга нет'):tr(owed>0?'Долг':'Аванс')+' '+money(Math.abs(owed))+' '+tr('сум')}</strong>{write('finance')&&!c.guest&&<button className="textbtn pay-link" onClick={()=>payment(c.id)}>{tr('Принять оплату')}<ArrowUpRight size={13}/></button>}</div></td></>}
     </tr>;

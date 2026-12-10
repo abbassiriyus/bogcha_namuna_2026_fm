@@ -11,6 +11,7 @@ export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.
 export const stockBalance=(s:State,id:string)=>s.stock.filter(x=>x.productId===id).reduce((v,x)=>v+(x.kind==='in'?x.qty:-x.qty),0);
 const str=(v:any,max=200)=>typeof v==='string'&&v.length<=max;
 function requireThat(ok:any,msg:string):asserts ok {if(!ok)throw new Error(msg)}
+const pick=(row:Row,keys:string[])=>Object.fromEntries(keys.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
 
 // Keep the original ledger values for existing integrations and records.
 const standardPaymentMethods = [
@@ -215,10 +216,35 @@ export function reduce(input:State, action:Row, actor:string):State {
     mark.childId === childId && mark.date === p.date && mark.status === 'Пробный день')) continue;
    requireThat(p.status !== 'Присутствует' || p.date >= child.start, 'Дата посещения раньше даты поступления');
    const period = tuitionPeriod(s, child, month);
+   const prior = s.attendance.find(a => a.date === p.date && a.childId === childId);
    s.attendance = s.attendance.filter(a => a.date !== p.date || a.childId !== childId);
-   if (p.status !== 'Не отмечен') s.attendance.push({childId, date:p.date, status:p.status});
+   // Arrival and departure times belong to a visit, so they survive only while the child stays present.
+   const times = p.status === 'Присутствует' && prior?.status === 'Присутствует' ? pick(prior, ['arrived','left']) : {};
+   if (p.status !== 'Не отмечен') s.attendance.push({childId, date:p.date, status:p.status, ...times});
    reconcileTuition(s, child, month, period, id, p.date, false);
   }
+ }else if(type==='arrival'){
+  requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
+  requireThat(p.kind==='arrived'||p.kind==='left','Неверная операция');
+  requireThat(p.time===''||(str(p.time,5)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time)),'Проверьте время');
+  const child=s.children.find(c=>c.id===p.childId);
+  requireThat(child,'Ребёнок не найден');
+  let mark=s.attendance.find(a=>a.childId===child.id&&a.date===p.date);
+  if(p.kind==='arrived'&&p.time){
+   requireThat(!mark||mark.status==='Присутствует','Сначала исправьте отметку за день');
+   requireThat(p.date>=child.start,'Дата посещения раньше даты поступления');
+   requireThat(!mark?.left||mark.left>=p.time,'Время прихода позже времени ухода');
+   if(!mark){
+    const month=p.date.slice(0,7),period=tuitionPeriod(s,child,month);
+    mark={childId:child.id,date:p.date,status:'Присутствует'};s.attendance.push(mark);
+    reconcileTuition(s,child,month,period,id,p.date,false);
+   }
+  }else{
+   requireThat(mark?.status==='Присутствует','Сначала отметьте приход ребёнка');
+   if(p.kind==='left'&&p.time)requireThat(!mark.arrived||mark.arrived<=p.time,'Время ухода раньше времени прихода');
+   if(p.kind==='arrived'&&!p.time)requireThat(!mark.left,'Сначала удалите время ухода');
+  }
+  if(p.time)mark![p.kind]=p.time;else delete mark![p.kind];
  }else if(type==='paymentMethod'){
   recordPaymentMethod(s,p.name,true);
  }else if(type==='ledger'){

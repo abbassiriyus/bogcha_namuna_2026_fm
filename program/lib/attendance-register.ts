@@ -38,12 +38,14 @@ export function buildAttendanceRegister(state: State, month: string, groupId: st
   const days = calendarDays(month);
   const locked = state.closed.includes(month);
   const marks = new Map<string, Map<string, AttendanceStatus>>();
+  const times = new Map<string, string>();
   const groups = new Map(state.groups.map(group => [group.id, group.name as string]));
   const roster=calendarRows(state,month);
   for (const mark of roster.attendance) {
     if (!mark.date.startsWith(month + '-') || !Object.hasOwn(markKey, mark.status)) continue;
     const childMarks = marks.get(mark.childId) ?? new Map<string, AttendanceStatus>();
     childMarks.set(mark.date, mark.status);
+    if (mark.arrived || mark.left) times.set(mark.childId + '/' + mark.date, (mark.arrived ?? '…') + '–' + (mark.left ?? '…'));
     marks.set(mark.childId, childMarks);
   }
   const lastDay = days.at(-1)?.iso ?? '';
@@ -69,7 +71,7 @@ export function buildAttendanceRegister(state: State, month: string, groupId: st
         counts.absent++;
         allTotals.absent++;
       }
-      return {status, eligible, trialOnly, editable: eligible && !locked};
+      return {status, eligible, trialOnly, editable: eligible && !locked, times: times.get(child.id + '/' + day.iso) ?? ''};
     });
     return {child, groupName: groups.get(child.groupId) ?? '—', counts, cells};
   });

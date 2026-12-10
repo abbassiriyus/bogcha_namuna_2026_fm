@@ -68,6 +68,7 @@ export function scopedCoreAllowed(s:State,v:Viewer,action:Row){
   const existing=s[p.entity==='children'?'children':'groups'].find(x=>x.id===p.row?.id);
   return p.entity==='groups'?Boolean(existing&&allowed.has(existing.id)):allowed.has(p.row?.groupId)&&(!existing||allowed.has(existing.groupId));
  }
+ if(action.type==='arrival')return allowed.has(s.children.find(k=>k.id===p.childId)?.groupId);
  return true;
 }
 export function applyAttendance(s:State,v:Viewer,action:Row,actor:string){

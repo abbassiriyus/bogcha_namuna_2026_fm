@@ -6,10 +6,10 @@ import type { AttendanceStatus, State } from '../lib/model';
 import { buildAttendanceRegister, calendarMonths, markKey, registerExportRows, registerWeekdays, shiftRegisterMonth } from '../lib/attendance-register';
 import { useInterface } from '../lib/language';
 
-type Selection = {childId: string; name: string; date: string; dateLabel: string; status: AttendanceStatus; trialOnly?:boolean};
+type Selection = {childId: string; name: string; date: string; dateLabel: string; status: AttendanceStatus; trialOnly?:boolean; addOnly?:boolean};
 const markOrder = Object.keys(markKey) as AttendanceStatus[];
 type RegisterProps = {
-  state: State; month: string; today: string; groupId: string; busy: boolean; canEdit: boolean;
+  state: State; month: string; today: string; groupId: string; busy: boolean; canEdit: boolean; canAdd?: boolean;
   onMonth: (month: string) => void; onGroup: (group: string) => void; onDaily: () => void;
   onMark: (date: string, childId: string, status: AttendanceStatus) => Promise<boolean>;
   onExport: (month: string, rows: (string | number)[][]) => void;
@@ -38,19 +38,19 @@ function MarkEditor({selection, busy, onMark, onClose}: Pick<RegisterProps,'busy
       <h2 id="register-edit-title">{tr('Отметка за день')}</h2>
       <p className="register-edit-person"><strong>{selection.name}</strong><br/>{selection.dateLabel}</p>
       <fieldset disabled={busy}><legend className="register-sr">{tr('Отметка за день')}</legend>
-        {markOrder.filter(s=>!selection.trialOnly||s==='Пробный день'||s==='Не отмечен').map(status=>{
+        {markOrder.filter(s=>(!selection.trialOnly||s==='Пробный день'||s==='Не отмечен')&&!(selection.addOnly&&s==='Не отмечен')).map(status=>{
           const mark=markKey[status];
           return <label key={status}><input type="radio" name="attendance-mark" checked={value===status} onChange={()=>setValue(status)}/><span className={'register-symbol '+mark.tone} aria-hidden="true">{mark[language]}</span>{tr(status)}{status==='Пробный день'&&<small className="register-free" aria-hidden="true">0 {tr('сум')}</small>}</label>;
         })}
       </fieldset>
-      <p className="register-edit-note" aria-live="polite">{tr(value==='Пробный день'?'Пробный день входит в посещаемость. Плата за этот день — 0 сум.':'Изменение отметки пересчитает начисление по тарифу ребёнка.')}</p>
+      <p className="register-edit-note" aria-live="polite">{tr(selection.addOnly?'Внесённую отметку сможет исправить только администратор.':value==='Пробный день'?'Пробный день входит в посещаемость. Плата за этот день — 0 сум.':'Изменение отметки пересчитает начисление по тарифу ребёнка.')}</p>
       {failed&&<p role="alert" className="debttext">{tr('Не удалось сохранить. Проверьте сообщение и введённые данные.')}</p>}
       <div className="modalfooter"><button type="button" disabled={busy} onClick={onClose}>{tr('Отмена')}</button><button className="primary" disabled={busy} type="submit"><Check size={16}/>{tr(busy?'Сохраняем…':'Сохранить')}</button></div>
     </form>
   </dialog>;
 }
 
-export function AttendanceRegister({state,month,today,groupId,busy,canEdit,onMonth,onGroup,onDaily,onMark,onExport}: RegisterProps) {
+export function AttendanceRegister({state,month,today,groupId,busy,canEdit,canAdd=false,onMonth,onGroup,onDaily,onMark,onExport}: RegisterProps) {
   const {tr, language, locale, money} = useInterface();
   const [selection, setSelection] = useState<Selection | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
@@ -86,7 +86,7 @@ export function AttendanceRegister({state,month,today,groupId,busy,canEdit,onMon
     else onMonth(today.slice(0,7));
   }
   return <div className="register-page">
-    <div className="pagehead"><div><h1>{tr('Табель посещаемости')}</h1><p>{tr(canEdit?'Нажмите на день в строке ребёнка, чтобы поставить или исправить отметку.':'Табель доступен для просмотра.')}</p></div>
+    <div className="pagehead"><div><h1>{tr('Табель посещаемости')}</h1><p>{tr(canEdit?'Нажмите на день в строке ребёнка, чтобы поставить или исправить отметку.':canAdd?'Нажмите на пустой день, чтобы поставить отметку. Исправления вносит администратор.':'Табель доступен для просмотра.')}</p></div>
       <div className="actions"><button disabled={!hasRows} onClick={()=>onExport(month,registerExportRows(sheet,tr))}><Download size={16}/>{tr('CSV для Excel')}</button><button disabled={!hasRows} onClick={()=>window.print()}><Printer size={16}/>{tr('Печать / PDF')}</button></div>
     </div>
     <section className="panel register-panel">
@@ -125,9 +125,10 @@ export function AttendanceRegister({state,month,today,groupId,busy,canEdit,onMon
               <th scope="row" className="register-name"><strong>{row.child.name}</strong><small>{row.groupName}</small><small className="register-mobile-counts">{tr('Явки')} {row.counts.present} · {tr('Пропуски')} {row.counts.absent}</small></th>
               {row.cells.map((cell,i)=>{
                 const day=sheet.days[i], mark=markKey[cell.status];
-                const label=row.child.name+' · '+dateLabels[i].full+' · '+tr(cell.status);
+                const label=row.child.name+' · '+dateLabels[i].full+' · '+tr(cell.status)+(cell.times?' · '+cell.times:'');
+                const open=cell.editable&&(canEdit||canAdd&&cell.status==='Не отмечен');
                 return <td key={day.iso} className={'register-cell'+(day.weekend?' weekend':'')+(day.iso===today?' today':'')+(!cell.eligible?' unavailable':'')}>
-                  {canEdit&&cell.editable?<button disabled={busy} type="button" aria-label={label} title={label} aria-haspopup="dialog" onClick={()=>setSelection({childId:row.child.id,name:row.child.name,date:day.iso,dateLabel:dateLabels[i].full,status:cell.status,trialOnly:cell.trialOnly})}><span className={'register-symbol '+mark.tone}>{mark[language]}</span></button>
+                  {open?<button disabled={busy} type="button" aria-label={label} title={label} aria-haspopup="dialog" onClick={()=>setSelection({childId:row.child.id,name:row.child.name,date:day.iso,dateLabel:dateLabels[i].full,status:cell.status,trialOnly:cell.trialOnly,addOnly:!canEdit})}><span className={'register-symbol '+mark.tone}>{mark[language]}</span></button>
                     :<span className={'register-symbol '+mark.tone} role="img" aria-label={label} title={label}>{mark[language]}</span>}
                 </td>;
               })}
@@ -142,6 +143,6 @@ export function AttendanceRegister({state,month,today,groupId,busy,canEdit,onMon
         <div className="register-legend">{markOrder.map(status=><span key={status}><b className={'register-symbol '+markKey[status].tone}>{markKey[status][language]}</b>{tr(status)}</span>)}</div>
       </>:<div className="register-empty"><CalendarCheck size={25}/><p>{tr('В этой группе за выбранный месяц нет детей для табеля.')}</p></div>}
     </section>
-    {canEdit&&selection&&<MarkEditor selection={selection} busy={busy} onMark={onMark} onClose={()=>setSelection(null)}/>}
+    {(canEdit||canAdd)&&selection&&<MarkEditor selection={selection} busy={busy} onMark={onMark} onClose={()=>setSelection(null)}/>}
   </div>;
 }

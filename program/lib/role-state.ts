@@ -1,9 +1,10 @@
 import {balancesByPaymentMethod, demo, empty, isPresent, netCharges, paymentMethodList, reduce, type Row, type State} from './model.ts';
-import {actionAllowed, emptyBook, ledgerSection, mayRead, normalizeEmail, sections, type MonthlySummary, type Rights, type Viewer} from './roles.ts';
+import {actionAllowed, addableSections, coverageManagerRights, emptyBook, ledgerSection, mayRead, mayWrite, normalizeEmail, sections, type MonthlySummary, type Rights, type Viewer} from './roles.ts';
 
 import {addSalesDemo} from './crm-demo.ts';
 import {crmScope,rosterScope,scopedCoreAllowed,applyAttendance} from './crm-access.ts';
 import {mutateCrm,applyLedgerLinks} from './crm-actions.ts';
+import {calendarRows,localNow} from './crm-data.ts';
 
 export class AccessDenied extends Error {
   constructor(){super('Недостаточно прав для этого действия');}
@@ -14,7 +15,7 @@ function parseRights(value:unknown):Rights {
   const rights:Rights={};
   for(const [key,level] of Object.entries(value)){
     const section=sections.find(s=>s.id===key);
-    check(section && (level==='view'||level==='edit') && !(['reports','crmReports'].includes(section.id) && level==='edit'),'Проверьте права роли');
+    check(section && (level==='view'||level==='edit'||(level==='add'&&addableSections.includes(section.id))) && !(['reports','crmReports'].includes(section.id) && level==='edit'),'Проверьте права роли');
     rights[section.id]=level;
   }
   return rights;
@@ -57,8 +58,31 @@ function changeAccess(state:State,action:Row,actor:string,ownerEmail:string) {
   next.audit.unshift({id:action.id,date:new Date().toISOString(),actor,type:action.type,detail:JSON.stringify(p)});
   return next;
 }
-export function applyAction(state:State,viewer:Viewer,action:Row,actor:string,ownerEmail:string) {
-  if(!action || !actionAllowed(state,viewer,action)||!scopedCoreAllowed(state,viewer,action))throw new AccessDenied();
+// A viewer with "add" rights on attendance records each fact once: a mark on an unmarked day,
+// and today's arrival or departure at the server's clock. Any correction needs edit rights.
+function appendOnly(state:State,viewer:Viewer,action:Row):Row {
+  if(!['attendance','arrival'].includes(action.type)||mayWrite(viewer,'attendance'))return action;
+  const p=action.payload??{};
+  if(state.audit.some(e=>e.id===action.id))return action;
+  if(action.type==='arrival'){
+    const now=localNow();
+    check(p.date===now.slice(0,10),'Приход и уход отмечаются только за сегодня');
+    const mark=state.attendance.find(a=>a.childId===p.childId&&a.date===p.date);
+    if(p.kind==='arrived')check(!mark||(mark.status==='Присутствует'&&!mark.arrived),'Отметка уже внесена. Изменить её может администратор.');
+    else check(mark?.status==='Присутствует'&&!mark.left,'Время ухода уже внесено. Изменить его может администратор.');
+    return {...action,payload:{...p,time:now.slice(11)}};
+  }
+  check(typeof p.date==='string'&&Array.isArray(p.children)&&p.status!=='Не отмечен','Отметка уже внесена. Изменить её может администратор.');
+  const marks=calendarRows(state,p.date.slice(0,7)).attendance;
+  for(const id of p.children){
+    if(p.keepTrialDays&&p.status==='Присутствует'&&marks.some(a=>a.childId===id&&a.date===p.date&&a.status==='Пробный день'))continue;
+    check(!marks.some(a=>a.childId===id&&a.date===p.date),'Отметка уже внесена. Изменить её может администратор.');
+  }
+  return action;
+}
+export function applyAction(state:State,viewer:Viewer,input:Row,actor:string,ownerEmail:string) {
+  if(!input || !actionAllowed(state,viewer,input)||!scopedCoreAllowed(state,viewer,input))throw new AccessDenied();
+  const action=appendOnly(state,viewer,input);
   const next=accessActions.includes(action.type)?changeAccess(state,action,actor,ownerEmail)
     : action.type.startsWith('crm.')?mutateCrm(state,viewer,action,actor)
     : action.type==='attendance'?applyAttendance(state,viewer,action,actor):reduce(state,action,actor);
@@ -138,6 +162,7 @@ export function demoWithRoles(){
     {id:'demo-educator',name:'Воспитатель',rights:{attendance:'edit',groups:'view',food:'view',crmVisits:'edit'}},
     {id:'demo-accountant',name:'Бухгалтер',rights:{finance:'edit',expenses:'edit',reports:'view'}},
     {id:'demo-sales',name:'Ответственный за приём',rights:{crm:'edit'}},
+    {id:'demo-coverage',name:'Менеджер охвата',rights:{...coverageManagerRights}},
   ],members:[{staffId:'s0',email:'educator@example.invalid',roleId:'demo-educator',groupIds:[state.groups[0].id]},{staffId:'s1',email:'admissions@example.invalid',roleId:'demo-sales'}]};
   return addSalesDemo(state);
 }
