@@ -124,15 +124,15 @@ export function visibleState(source:State,viewer:Viewer):State {
   if(read('groups')){
     result.groups=source.groups;
     result.groupSizes=Object.fromEntries(source.groups.map(g=>[g.id,source.children.filter(c=>c.groupId===g.id && c.status==='Посещает').length]));
-  }else if(read('children')||read('attendance')||read('finance')){
+  }else if(read('children')||read('attendance')||read('finance')||read('health')||read('cash')){
     result.groups=source.groups.map(g=>pick(g,['id','name']));
   }
   if(read('children'))result.children=source.children;
-  else if(read('attendance')||read('finance')||read('food')){
-    const roster=read('attendance')||read('finance')?source.children:source.children.filter(c=>c.status==='Посещает'&&c.allergy);
+  else if(read('attendance')||read('finance')||read('food')||read('health')||read('cash')){
+    const roster=read('attendance')||read('finance')||read('health')||read('cash')?source.children:source.children.filter(c=>c.status==='Посещает'&&c.allergy);
     const keys=['id','name','status'];
-    if(read('attendance')||read('finance')) keys.push('start','groupId');
-    if(read('finance')) keys.push('parent','phone','plan','fee','discount');
+    if(read('attendance')||read('finance')||read('health')||read('cash')) keys.push('start','groupId');
+    if(read('finance')||read('cash')) keys.push('parent','phone','plan','fee','discount');
     if(read('food')) keys.push('allergy');
     result.children=roster.map(c=>pick(c,keys));
   }
@@ -152,13 +152,21 @@ export function visibleState(source:State,viewer:Viewer):State {
   }
   if(read('finance'))result.tuition=source.tuition;
   if(read('expenses'))result.cashTotals=balancesByPaymentMethod(source);
-  if(read('finance')||read('expenses')||read('staff')){
-    result.ledger=source.ledger.filter(line=>{const section=ledgerSection(line.type);return section&&read(section);});
+  if(read('finance')||read('expenses')||read('staff')||read('cash')){
+    // the cashier sees the children's accounts (to know what is owed), not expenses or salaries
+    result.ledger=source.ledger.filter(line=>{const section=ledgerSection(line.type);return section&&(read(section)||(section==='finance'&&read('cash')));});
     result.paymentMethods=paymentMethodList(source);
+    // who recorded each line, for the cash desk (older lines: from the change history, which staff do not get)
+    const actors=new Map(source.audit.map(a=>[a.id,a.actor]));
+    result.ledger=result.ledger.map(line=>line.by||!actors.has(line.id)?line:{...line,by:actors.get(line.id)});
+    const names:Record<string,string>={};
+    for(const m of source.access?.members??[]){const staff=source.staff.find(x=>x.id===m.staffId);if(staff)names[m.email]=staff.name;}
+    result.takerNames=names;
   }
   if(read('reports'))result.summaries=reportSummaries(source);
-  if(['attendance','finance','expenses','staff','stock','supplies'].some(read))result.closed=source.closed;
+  if(['attendance','finance','expenses','staff','stock','supplies','health','cash'].some(read))result.closed=source.closed;
   crmScope(source,viewer,result);rosterScope(source,viewer,result);
+  if(read('health')){const shown=new Set(result.children.map(c=>c.id));result.health=(source.health??[]).filter(h=>shown.has(h.childId));}
   return result;
 }
 export function demoWithRoles(){

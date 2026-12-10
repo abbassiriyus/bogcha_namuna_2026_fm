@@ -44,6 +44,9 @@ export default defineConfig(async ({ command }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    // Older browsers on some kindergarten computers: the client code is lowered to Chrome 64 / Edge 79 / Safari 12 syntax
+    // (missing functions are added by the small script in app/layout.tsx).
+    environments: { client: { build: { target: ["chrome64", "edge79", "firefox67", "safari12"] } } },
     server: {
       ...(managedLinux
         ? { host: "0.0.0.0", allowedHosts: ["terminal.local"] }

@@ -5,7 +5,7 @@ export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
 // monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
 type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
-export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>};
+export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
@@ -20,14 +20,14 @@ const pick=(row:Row,keys:string[])=>Object.fromEntries(keys.filter(k=>row[k]!==u
 const standardPaymentMethods = [
  {value:'Наличные', ru:'Наличные', uz:'Naqd pul'},
  {value:'Карта', ru:'Карта / терминал', uz:'Karta / terminal'},
- {value:'Перевод', ru:'Банковский перевод', uz:'Bank o‘tkazmasi'},
+ {value:'Перевод', ru:'Перечисление (банк)', uz:'Perechisleniye (bank)', also:['Банковский перевод','Bank o‘tkazmasi','Перечисление','Perechisleniye','Bank']},
  {value:'Click', ru:'Click', uz:'Click'},
- {value:'Payme', ru:'Payme', uz:'Payme'},
 ];
+// Payme is no longer offered (the kindergarten takes cash, card, Click and bank transfer); old Payme lines keep their name.
 const cleanMethod = (text:string) => text.normalize('NFC').trim().replace(/\s+/gu,' ');
 const foldMethod = (text:string) => cleanMethod(text).toLowerCase().replace(/[’‘ʻʼ]/gu,"'");
 const standardByLabel = new Map(standardPaymentMethods.flatMap(method =>
- [method.value, method.ru, method.uz].map(label => [foldMethod(label), method] as const)
+ [method.value, method.ru, method.uz, ...((method as {also?:string[]}).also ?? [])].map(label => [foldMethod(label), method] as const)
 ));
 export const paymentMethodKey = (name:string) => standardByLabel.get(foldMethod(name))?.value ?? foldMethod(name);
 export function paymentMethodLabel(name:string, language:'ru'|'uz') {
@@ -383,20 +383,48 @@ export function reduce(input:State, action:Row, actor:string):State {
  }else if(type==='paymentMethod'){
   recordPaymentMethod(s,p.name,true);
  }else if(type==='ledger'){
-  requireThat(['charge','payment','credit','refund','expense','salary','salarypay'].includes(p.type),'Неверная операция');amount(p.amount);requireThat(validDate(p.date),'Проверьте дату');open(p.date);
+  requireThat(['charge','payment','credit','refund','expense','salary','salarypay'].includes(p.type),'Неверная операция');amount(p.amount);
+  // one payment in several ways (cash + card …): its parts become lines of their own, the first keeps the action id
+  const parts:Row[]|undefined=p.parts===undefined?undefined:p.parts;
+  if(parts!==undefined){
+   requireThat(p.type==='payment'&&Array.isArray(parts)&&parts.length>=1&&parts.length<=4,'Проверьте части оплаты');
+   for(const part of parts){amount(part?.amount);requireThat(str(part.method,60)&&part.method.trim(),'Выберите тип оплаты');}
+   requireThat(parts.reduce((a,x)=>a+x.amount,0)===p.amount,'Сумма частей не равна сумме оплаты');
+  }requireThat(validDate(p.date),'Проверьте дату');open(p.date);
   requireThat(str(p.note,1000)&&str(p.category)&&str(p.method),'Проверьте поля');
   if(['charge','payment','credit','refund'].includes(p.type))requireThat(s.children.some(c=>c.id===p.childId),'Выберите ребёнка');
   if(['salary','salarypay'].includes(p.type))requireThat(s.staff.some(c=>c.id===p.staffId),'Выберите сотрудника');
   requireThat(!['credit','refund'].includes(p.type)||p.note.trim(),'Укажите основание');
   const {type: operation, childId, staffId, amount: sum, date: posted, note, category} = p;
+  if(parts){
+   parts.forEach((part,i)=>s.ledger.push({id:i?id+':'+i:id, type: operation, childId, amount: part.amount, date: posted, note, category, method: recordPaymentMethod(s,part.method,false), void:false, by: actor, ...(parts.length>1?{split:id}:{})}));
+  }else{
   const method = usesPaymentMethod(operation) ? recordPaymentMethod(s,p.method,false) : p.method;
-  s.ledger.push({id, type: operation, childId, staffId, amount: sum, date: posted, note, category, method, void:false});
+  // by: who recorded it (the cash desk shows who took each payment)
+  s.ledger.push({id, type: operation, childId, staffId, amount: sum, date: posted, note, category, method, void:false, by: actor});
+  }
  }else if(type==='accrue'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month);
   for (const child of s.children) {
    const issueMonthly = child.status === 'Посещает' && child.start.slice(0,7) <= p.month;
    const period = tuitionPeriod(s, child, p.month);
    reconcileTuition(s, child, p.month, period, id, p.month + '-01', issueMonthly);
+  }
+ }else if(type==='health'){
+  // the nurse's morning check of one day: temperature, skin, mouth; an empty row removes the record
+  requireThat(validDate(p.date)&&p.date<=date,'Нельзя заполнять будущие даты');open(p.date);
+  requireThat(Array.isArray(p.rows)&&p.rows.length>0&&p.rows.length<=500,'Нет записей для сохранения');
+  s.health??=[];
+  for(const r of p.rows){
+   requireThat(r&&s.children.some(c=>c.id===r.childId),'Ребёнок не найден');
+   const temp=r.temp===null||r.temp===undefined||r.temp===''?undefined:Number(r.temp);
+   requireThat(temp===undefined||(Number.isFinite(temp)&&temp>=34&&temp<=42.5),'Температура: от 34 до 42,5');
+   const skin=String(r.skin??'').trim(),mouth=String(r.mouth??'').trim();
+   requireThat(skin.length<=60&&mouth.length<=60,'Слишком длинная запись');
+   const i=s.health.findIndex(h=>h.date===p.date&&h.childId===r.childId);
+   if(temp===undefined&&!skin&&!mouth){if(i>=0)s.health.splice(i,1);continue;}
+   const row:Row={id:p.date+':'+r.childId,date:p.date,childId:r.childId,...(temp!==undefined?{temp:Math.round(temp*10)/10}:{}),...(skin?{skin}:{}),...(mouth?{mouth}:{}),by:actor};
+   if(i>=0)s.health[i]=row;else s.health.push(row);
   }
  }else if(type==='monthDiscount'){
   const child=s.children.find(c=>c.id===p.childId);requireThat(child,'Ребёнок не найден');
@@ -420,6 +448,8 @@ export function reduce(input:State, action:Row, actor:string):State {
   requireThat(!isAttendanceEntry(r),'Исправьте отметку в посещаемости или внесите ручной перерасчёт');
   requireThat(str(p.reason,1000)&&p.reason.trim(),'Укажите причину отмены');
   r.void=true;r.reason=p.reason;
+  // a payment paid in parts is cancelled whole
+  if(r.split)for(const line of s.ledger.filter(x=>x.split===r.split&&!x.void)){line.void=true;line.reason=p.reason;}
   if (r.key && r.type === 'charge') {
    for (const line of s.ledger.filter(x=>x.key === r.key && x.trialAdjustment && !x.void)) {
     line.void = true;

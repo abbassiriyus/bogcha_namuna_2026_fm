@@ -9,11 +9,13 @@ export const sections = [
   {id:'groups', title:'Группы', detail:'Состав групп по численности и свободные места'},
   {id:'attendance', title:'Посещаемость', detail:'Журнал за день и месячный табель'},
   {id:'finance', title:'Оплата и начисления', detail:'Лицевые счета детей, платежи и перерасчёты'},
+  {id:'cash', title:'Касса', detail:'Приём оплат от родителей и история: кто, когда и сколько принял'},
   {id:'expenses', title:'Расходы и касса', detail:'Расходы сада и остатки по способам оплаты'},
   {id:'staff', title:'Сотрудники', detail:'Карточки сотрудников, оклады и выплаты'},
   {id:'food', title:'Питание', detail:'Меню, порции и ограничения по питанию'},
   {id:'stock', title:'Склад продуктов', detail:'Запасы, поступления и списания'},
   {id:'supplies', title:'Хозяйственный склад', detail:'Хозтовары: запасы, поступления и списания'},
+  {id:'health', title:'Медицинский осмотр', detail:'Утренний осмотр детей: температура, кожа, полость рта; журнал для печати'},
   {id:'reports', title:'Отчёты', detail:'Сводные суммы и посещаемость за месяц'},
 ] as const;
 export type Section = typeof sections[number]['id'];
@@ -88,11 +90,13 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
       if(section==='children'&&!mayWrite(viewer,section))return mayAdd(viewer,section)&&!state.children.some(c=>c.id===payload.row?.id);
       break;
     case 'attendance': case 'arrival': return mayAdd(viewer,'attendance');
-    case 'ledger': section=ledgerSection(payload.type); break;
+    // the cashier takes payments without the rest of the finance section
+    case 'ledger': if(payload.type==='payment'&&mayWrite(viewer,'cash'))return true; section=ledgerSection(payload.type); break;
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;
     case 'paymentMethod': case 'accrue': case 'monthDiscount': section='finance'; break;
     case 'billing': return false; // only the owner chooses how tuition is counted
     case 'payroll': section='staff'; break;
+    case 'health': section='health'; break;
     case 'stock': section=productSection(state.products.find(p=>p.id===payload.productId)); break;
   }
   return Boolean(section && mayWrite(viewer,section));

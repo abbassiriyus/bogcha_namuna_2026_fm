@@ -124,3 +124,37 @@ tr.totalrow td{background:#f3f6ff}
 .topactions .logout{display:inline-flex;align-items:center;justify-content:center;color:#617093;text-decoration:none}
 .sidebarbottom .sidelink{display:flex;align-items:center;gap:8px;margin-top:8px;padding:9px 12px;border-radius:12px;color:#617093;text-decoration:none;font-size:12px;font-weight:600}
 .sidebarbottom .sidelink:hover{background:#f3f6ff;color:var(--ink)}
+/* Medical check and logins. */
+.panel.health .toolbar{flex-wrap:wrap}
+.panel.health label.inline,.healthreport label.inline{display:flex;align-items:center;gap:6px;font-size:12px;color:#617093}
+.healthtable td{vertical-align:middle}
+.healthtable input{width:100%;min-width:90px;padding:8px 10px}
+.healthtable input.temp{width:90px;min-width:0;text-align:center;font-weight:700}
+.healthtable input.temp.hot{color:#c92a2a;border-color:#ffa8a8;background:#fff5f5}
+.healthtable input.temp.wrong{border-color:#e03131;outline:1px solid #e03131}
+.healthtable tr.edited td{background:#fffbe8}
+.panel.health .empty{padding:20px 24px}
+.health-error,.logins-error{padding:0 24px}
+.healthreport{margin-top:22px}
+.healthreport .reporthead{align-items:center}
+.healthreport .reporthead button{margin-left:6px}
+.panel.logins{margin-top:22px}
+.panel.logins h3{display:flex;align-items:center;gap:6px}
+.logincard{padding:14px 16px;border-radius:12px;background:#f3f6ff;font-size:15px}
+.logincard p{margin:4px 0}
+a.primary.button{display:inline-flex;align-items:center;padding:10px 18px;border-radius:10px;background:#131f58;color:#fff;text-decoration:none;font-weight:700}
+/* Cash desk. */
+.cashmetrics{flex-wrap:wrap}
+.panel.cash .toolbar{flex-wrap:wrap}
+.panel.cash label.inline{display:flex;align-items:center;gap:6px;font-size:12px;color:#617093}
+.cashgrid{margin:0 0 14px}
+.cashgrid table{background:#fbfcff}
+.panel.cash .empty{padding:20px 24px;display:flex;align-items:center;gap:6px}
+/* Payment in parts. */
+.splitswitch{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;font-weight:600}
+.splitswitch input{width:auto!important;min-height:0}
+.split-payment{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px dashed var(--line);border-radius:12px;background:#fbfcff}
+.split-title{font-size:12px;font-weight:700;color:#617093}
+.split-row{display:grid;grid-template-columns:1fr 160px auto;gap:8px;align-items:center}
+.split-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:760px){.split-row{grid-template-columns:1fr 110px auto}}

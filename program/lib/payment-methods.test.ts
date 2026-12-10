@@ -20,7 +20,7 @@ function fixture() {
 test('add a reusable type independently of money, preserving spelling and rejecting duplicates',()=>{
  const f=fixture();
  const before=paymentMethodList(f.state);
- assert.deepEqual(before,['Наличные','Карта','Перевод','Click','Payme']);
+ assert.deepEqual(before,['Наличные','Карта','Перевод','Click']);
  const action=f.act('paymentMethod',{name:'  Namuna   Pay  '});
  assert.deepEqual(paymentMethodList(f.state),[...before,'Namuna Pay']);
  assert.equal(f.state.ledger.length,0);
@@ -31,7 +31,7 @@ test('add a reusable type independently of money, preserving spelling and reject
  assert.throws(()=>f.act('paymentMethod',{name:'   '}),/тип оплаты/);
  assert.throws(()=>f.act('paymentMethod',{name:'x'.repeat(61)}),/60/);
  assert.equal(paymentMethodLabel('Payme','uz'),'Payme');
- assert.equal(paymentMethodLabel('Перевод','uz'),'Bank o‘tkazmasi');
+ assert.equal(paymentMethodLabel('Перевод','uz'),'Perechisleniye (bank)');
  assert.equal(paymentMethodLabel('Namuna Pay','uz'),'Namuna Pay');
 });
 

@@ -69,6 +69,7 @@ export function scopedCoreAllowed(s:State,v:Viewer,action:Row){
   return p.entity==='groups'?Boolean(existing&&allowed.has(existing.id)):allowed.has(p.row?.groupId)&&(!existing||allowed.has(existing.groupId));
  }
  if(action.type==='arrival')return allowed.has(s.children.find(k=>k.id===p.childId)?.groupId);
+ if(action.type==='health')return Array.isArray(p.rows)&&p.rows.every((r:Row)=>allowed.has(s.children.find(k=>k.id===r?.childId)?.groupId));
  return true;
 }
 export function applyAttendance(s:State,v:Viewer,action:Row,actor:string){

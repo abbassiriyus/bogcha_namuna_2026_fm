@@ -25,3 +25,29 @@ export function PaymentMethodField({state}:{state:State}) {
     </button>
   </div>;
 }
+
+// One payment paid in several ways (half in cash, half by card …): up to four lines of a way and its sum.
+// The form fields are part_method_N / part_amount_N; the page turns them into the «parts» of one payment.
+export function SplitPaymentField({state,suggested}:{state:State;suggested?:number}) {
+  const {tr,language,money}=useInterface();
+  const methods=paymentMethodList(state);
+  const [rows,setRows]=useState<{method:string;amount:string}[]>(()=>[
+    {method:methods[0]??'',amount:suggested?String(Math.round(suggested/2)):''},
+    {method:methods[1]??'',amount:suggested?String(suggested-Math.round(suggested/2)):''},
+  ]);
+  const total=rows.reduce((a,r)=>a+(Number(r.amount)||0),0);
+  const change=(i:number,key:'method'|'amount',value:string)=>setRows(list=>list.map((r,k)=>k===i?{...r,[key]:value}:r));
+  return <div className="split-payment full">
+    <span className="split-title">{tr('Оплата по частям')}</span>
+    {rows.map((r,i)=><div className="split-row" key={i}>
+      <select name={'part_method_'+i} required value={r.method} onChange={e=>change(i,'method',e.target.value)} aria-label={tr('Тип оплаты')}>
+        <option value="" disabled>{tr('Выберите тип оплаты')}</option>
+        {methods.map(name=><option key={name} value={name}>{paymentMethodLabel(name,language)}</option>)}
+      </select>
+      <input name={'part_amount_'+i} type="number" min={1} step={1} required placeholder={tr('Сумма, сум')} value={r.amount} onChange={e=>change(i,'amount',e.target.value)} aria-label={tr('Сумма, сум')}/>
+      {rows.length>2&&<button type="button" className="iconbtn" aria-label={tr('Убрать')} onClick={()=>setRows(list=>list.filter((_,k)=>k!==i))}>✕</button>}
+    </div>)}
+    <div className="split-foot">{rows.length<4&&<button type="button" className="textbtn" onClick={()=>setRows(list=>[...list,{method:methods.find(m=>!list.some(r=>r.method===m))??'',amount:''}])}><Plus size={13}/> {tr('Ещё один тип оплаты')}</button>}
+      <strong>{tr('Итого')}: {money(total)} {tr('сум')}</strong></div>
+  </div>;
+}

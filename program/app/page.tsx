@@ -7,22 +7,25 @@ import { AdvanceLink,AdmissionPicker } from '../components/crm-finance';
 import { calendarRows, localNow } from '../lib/crm-data';
 import { ContactRound } from 'lucide-react';
 import { AttendanceRegister } from '../components/attendance-register';
-import { PaymentMethodField } from '../components/payment-method-field';
+import { PaymentMethodField, SplitPaymentField } from '../components/payment-method-field';
 import { ProductGroupField } from '../components/product-group-field';
 import { Warehouse, warehouseText } from '../components/warehouse';
 import { UpdateNotice } from '../components/update-notice';
 import { UsagePanel } from '../components/usage';
 import { ReportBuilder, LeftChildren } from '../components/report-builder';
+import { HealthPage } from '../components/health';
+import { CashDesk } from '../components/cash';
+import { LoginManager } from '../components/login-manager';
 import { upcomingBirthdays } from '../lib/birthdays';
 import { childUsage } from '../lib/usage';
-import {LayoutDashboard,Users,Shapes,CalendarCheck,CalendarDays,Wallet,Receipt,UserRound,UtensilsCrossed,Package,SprayCan,Cake,ChartNoAxesCombined,Settings,Search,Plus,ArrowUpRight,ArrowLeft,LogOut,MonitorDown,ChevronRight,ChevronLeft,Download,X,Check,Sun,Flower2,Bell,Menu,Cloud,ShieldCheck,History,FileText,ArrowDownLeft,MoreHorizontal} from 'lucide-react';
+import {LayoutDashboard,Users,Shapes,CalendarCheck,CalendarDays,Wallet,Receipt,UserRound,UtensilsCrossed,Package,SprayCan,Cake,Stethoscope,Banknote,ChartNoAxesCombined,Settings,Search,Plus,ArrowUpRight,ArrowLeft,LogOut,MonitorDown,ChevronRight,ChevronLeft,Download,X,Check,Sun,Flower2,Bell,Menu,Cloud,ShieldCheck,History,FileText,ArrowDownLeft,MoreHorizontal} from 'lucide-react';
 import {State,Row,Store,empty,today,balance,billsByDays,billingDays,stockBalance,lastInPrice,productStore,sameNameProduct,productNameKey,duplicateProductMessage,reduce,netCharges,isAttendanceEntry,isPresent,visitTerms,attendanceStatuses,usesPaymentMethod,paymentMethodList,paymentMethodKey,paymentMethodLabel,balancesByPaymentMethod} from '../lib/model';
 import { calendarMonths as months } from '../lib/attendance-register';
 import { RoleManager } from '../components/role-manager';
 import { AccessGate,StaffHome,StaffReports } from '../components/account-access';
 import { administrator, noAccess, roleViewer, mayRead, mayWrite, mayAdd, mayOpen, actionAllowed, ledgerSection, productSection, type Viewer } from '../lib/roles';
 import { applyAction, demoWithRoles, visibleState } from '../lib/role-state';
-const nav=[['home','Обзор',LayoutDashboard],['crm','CRM',ContactRound],['children','Дети и родители',Users],['groups','Группы',Shapes],['attendance','Посещаемость',CalendarCheck],['tabel','Табель посещаемости',CalendarDays],['finance','Оплата и начисления',Wallet],['expenses','Расходы',Receipt],['staff','Сотрудники',UserRound],['food','Питание',UtensilsCrossed],['stock','Склад продуктов',Package],['supplies','Хозяйственный склад',SprayCan],['reports','Отчёты',ChartNoAxesCombined],['settings','Настройки',Settings],['roles','Роли и права',ShieldCheck]] as const;
+const nav=[['home','Обзор',LayoutDashboard],['crm','CRM',ContactRound],['children','Дети и родители',Users],['groups','Группы',Shapes],['attendance','Посещаемость',CalendarCheck],['tabel','Табель посещаемости',CalendarDays],['finance','Оплата и начисления',Wallet],['cash','Касса',Banknote],['expenses','Расходы',Receipt],['staff','Сотрудники',UserRound],['food','Питание',UtensilsCrossed],['stock','Склад продуктов',Package],['supplies','Хозяйственный склад',SprayCan],['health','Медицинский осмотр',Stethoscope],['reports','Отчёты',ChartNoAxesCombined],['settings','Настройки',Settings],['roles','Роли и права',ShieldCheck]] as const;
 const labels:Row={charge:'Начисление',payment:'Оплата',credit:'Перерасчёт / скидка',refund:'Возврат',expense:'Расход',salary:'Начисление зарплаты',salarypay:'Выплата зарплаты'};
 function download(name:string,body:string,type='text/csv;charset=utf-8'){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function csv(rows:any[][]){return '\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n');}
@@ -32,6 +35,9 @@ function NurseryApp(){
  const {language,locale,money,short,tr,note}=useInterface();
  const [records,setS]=useState<State>(empty()),[version,setVersion]=useState(0),[demoRecords,setDemoRecords]=useState<State|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[requestedPage,setPage]=useState('home'),[date,setDate]=useState(today()),[month,setMonth]=useState(today().slice(0,7)),[group,setGroup]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('Все'),[modals,setModals]=useState<Row[]>([]),[toast,setToast]=useState(''),[error,setError]=useState(''),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(false);
  const shownPage=useRef('home');
+ const versionNow=useRef(0),busyNow=useRef(false);
+ // the start-up script in layout.tsx waits for this mark before it shows its «page did not open» help
+ useEffect(()=>{(window as any).__namunaStarted=true;document.querySelector('.bootfail')?.remove();},[]);
  // the Windows program opens the site with ?desktop=1; there (and on phones) the download link is not shown
  const [desktopApp,setDesktopApp]=useState(true);
  useEffect(()=>{if(new URLSearchParams(window.location.search).get('desktop')==='1')window.localStorage.setItem('namuna-desktop','1');setDesktopApp(window.localStorage.getItem('namuna-desktop')==='1'||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));},[]);
@@ -54,13 +60,19 @@ function NurseryApp(){
  function accept(data:{state:State;version:number;viewer:Viewer}){
   const signature=JSON.stringify(data.viewer);
   if(accountSignature.current!==signature){setModal(null);setNotice(false);}
-  accountSignature.current=signature;setAccount(data.viewer);setS(data.state);setVersion(data.version);setError('');setHttpStatus(200);
+  accountSignature.current=signature;versionNow.current=data.version;setAccount(data.viewer);setS(data.state);setVersion(data.version);setError('');setHttpStatus(200);
  }
  const say=(text:string)=>{setToast(text);setTimeout(()=>setToast(''),4000);};
  async function load(){
   const request=++latestRead.current;
   try {
-   const r=await fetch('/api/state',{cache:'no-store'});const d=await r.json() as any;
+   // a request that hangs (bad connection) ends after 25 s with a message and the «Повторить» button
+   const control=typeof AbortController==='function'?new AbortController():undefined,timer=setTimeout(()=>control?.abort(),25000);
+   let r:Response;
+   try{r=await fetch('/api/state',{cache:'no-store',signal:control?.signal});}
+   catch(e){throw new Error((e as Error).name==='AbortError'?'Сервер не ответил. Проверьте интернет и нажмите «Повторить».':'Нет связи с сервером. Проверьте интернет и нажмите «Повторить».');}
+   finally{clearTimeout(timer);}
+   const d=await r.json().catch(()=>({})) as any;
    if(request!==latestRead.current)return;
    if(!r.ok||!d.viewer){setHttpStatus(r.status);throw new Error(d.error||'Не удалось открыть рабочую базу');}
    accept(d);
@@ -120,21 +132,22 @@ function NurseryApp(){
   if(url.hash!==hash){url.hash=hash;window.history.pushState({...(window.history.state||{}),namunaNav:true,namunaModal:0},'',url);}
   setPage(p);setMethodFilter('');setQuery('');setFilter('Все');setMobile(false);
  }
+ // two changes in a row (a new login: employee card, then access) must each send the newest version, not the one of the last drawing
  async function act(type:string,payload:Row,onFailure?:(message:string)=>void){
-  if(busy)return false;
+  if(busyNow.current)return false;
   const action={type,payload,id:crypto.randomUUID()};
   if(!actionAllowed(s,viewer,action)){const message='Недостаточно прав для этого действия';onFailure?.(message);say(message);return false;}
-  setBusy(true);
+  setBusy(true);busyNow.current=true;
   try {
    if(demoRecords)setDemoRecords(applyAction(demoRecords,viewer,action,'Демонстрация','owner@example.invalid'));
    else{
-    const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version,action})});
+    const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:versionNow.current,action})});
     const d=await r.json() as any;
     if(!r.ok){if([401,403,409].includes(r.status))await load();throw new Error(d.error);}
     ++latestRead.current;accept(d);
    }
    say(type==='paymentMethod'?'Тип оплаты добавлен':'Сохранено');return true;
-  }catch(e){const message=(e as Error).message;onFailure?.(message);say(message);return false;}finally{setBusy(false);}
+  }catch(e){const message=(e as Error).message;onFailure?.(message);say(message);return false;}finally{setBusy(false);busyNow.current=false;}
  }
  const active=s.children.filter(c=>c.status==='Посещает'),present=s.attendance.filter(a=>a.date===date&&isPresent(a.status)),valid=s.ledger.filter(x=>!x.void),current=valid.filter(x=>x.date.startsWith(month)),received=current.filter(x=>x.type==='payment').reduce((v,x)=>v+x.amount,0),spent=current.filter(x=>['expense','salarypay','refund'].includes(x.type)).reduce((v,x)=>v+x.amount,0),charged=netCharges(current),debt=s.children.reduce((v,c)=>v+Math.max(0,balance(s,c.id)),0),debtors=s.children.filter(c=>balance(s,c.id)>0),capacity=s.groups.reduce((v,g)=>v+g.capacity,0);
  const groupChildrenTotal=s.groupSizes?Object.values(s.groupSizes).reduce((sum,count)=>sum+count,0):active.length;
@@ -157,7 +170,7 @@ function NurseryApp(){
  const chargesForAttendanceMonth = (childId: string) => netCharges(valid.filter(l => l.childId === childId && l.date.startsWith(attendanceMonth)));
  function openFinanceForAttendance() { setMonth(attendanceMonth); go('finance'); }
  function edit(entity:string,row?:Row){if(!write(entity==='products'?productSection(row):entity==='menus'?'food':entity)&&!(entity==='children'&&!row?.id&&add('children')))return;if(entity==='children'&&!s.groups.length){say('Сначала добавьте группу');go('groups');return;}setModal({kind:'entity',entity,row:row||{}});}
- function payment(childId?:string,type='payment',amount?:number){if(type==='monthDiscount'){if(write('finance'))setModal({kind:'monthDiscount',childId});return;}if(!write(ledgerSection(type)||''))return;if(['payment','charge','credit','refund'].includes(type)&&!s.children.length){say('Сначала добавьте ребёнка');return;}setModal({kind:'ledger',type,childId,...(amount&&amount>0?{amount:Math.round(amount)}:{})});}
+ function payment(childId?:string,type='payment',amount?:number){if(type==='monthDiscount'){if(write('finance'))setModal({kind:'monthDiscount',childId});return;}if(!write(ledgerSection(type)||'')&&!(type==='payment'&&write('cash')))return;if(['payment','charge','credit','refund'].includes(type)&&!s.children.length){say('Сначала добавьте ребёнка');return;}setModal({kind:'ledger',type,childId,...(amount&&amount>0?{amount:Math.round(amount)}:{})});}
  const monthPicker=<input aria-label={tr("Месяц отчёта")} type="month" value={month} onChange={e=>setMonth(e.target.value)}/>;
  const groupPicker=<select aria-label={tr("Группа")} value={group} onChange={e=>setGroup(e.target.value)}><option value="">{tr("Все группы")}</option>{s.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select>;
  const Empty=({text,action,onClick}:{text:string,action?:string,onClick?:()=>void})=><div className="empty"><Flower2 size={34}/><h3>{tr(text)}</h3>{write(page)&&<p>{tr("Добавьте первую запись, чтобы начать учёт")}</p>}{action&&(write(page)||page==='children'&&add('children'))&&<button className="primary" onClick={onClick}><Plus size={16}/>{tr(action)}</button>}</div>;
@@ -190,7 +203,9 @@ function NurseryApp(){
  <div className={'modebar '+(demoMode?'demo':'')}><span><span className="dot"/>{tr(demoMode?'Демонстрация · Все данные вымышлены. Изменения не сохраняются в рабочую базу.':'Рабочая база детского сада')}</span>{demoRecords&&<label className="demo-role">{tr('Роль в демо')}<select aria-label={tr('Роль в демо')} value={demoRole} onChange={e=>{setDemoRole(e.target.value);setModal(null);setNotice(false);go('home')}}><option value="">{tr('Администратор')}</option>{demoRecords.access?.roles.map(r=><option value={r.id} key={r.id}>{r.id.startsWith('demo-')?tr(r.name):r.name}</option>)}</select></label>}<button disabled={busy} onClick={switchMode}>{tr(demoMode?'Перейти к моему саду':'Посмотреть демо')}<ArrowUpRight size={13}/></button></div>
  {page==='crm'&&<SalesDesk key={viewer.kind+viewer.roleName+String(demoMode)} s={s} viewer={viewer} act={act} busy={busy}/>}
  {!admin&&page==='home'&&<StaffHome viewer={viewer} go={go}/>}
- {admin&&page==='roles'&&<RoleManager state={s} act={act} busy={busy} onStaff={()=>go('staff')}/>}
+ {admin&&page==='roles'&&<><RoleManager state={s} act={act} busy={busy} onStaff={()=>go('staff')}/><LoginManager state={s} act={act} busy={busy}/></>}
+ {page==='cash'&&<CashDesk s={s} today={today()} canTake={write('cash')||write('finance')} onPay={()=>payment(undefined,'payment')} onChild={read('children')||read('finance')?c=>setModal({kind:'child',row:c}):undefined} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/>}
+ {page==='health'&&<HealthPage s={s} today={today()} canWrite={write('health')} busy={busy} act={act} say={say} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/>}
  {!admin&&page==='reports'&&<StaffReports state={s} month={month} setMonth={setMonth}/>}
 
  {admin&&page==='home'&&<><div className="pagehead"><div><div className="eyebrow">{tr("КАЖДЫЙ ДЕНЬ ПОД КОНТРОЛЕМ")}</div><h1>{tr("Добрый день, Фарход ")}<span className="wave">☀</span></h1><p>{tr("Пусть сегодня всё будет в порядке — и у детей, и в делах.")}</p></div><div className="datepill"><CalendarCheck size={17}/>{language==='uz' && date ? `${date.slice(0,4)}-yil ${Number(date.slice(8))}-${tr(months[Number(date.slice(5,7))-1]).toLowerCase()}` : new Date(date+'T12:00:00').toLocaleDateString(locale,{day:'numeric',month:'long',year:'numeric'})}</div></div>
@@ -268,6 +283,7 @@ function ModalContent({modal:m,s,viewer,busy,month,act,close,edit,payment}:{moda
   const other=own&&productNameKey(own.name)===productNameKey(name)?undefined:sameNameProduct(s,name,m.row.id);
   setTwin(other?duplicateProductMessage(other,productStore(own??m.row)):'');
  }
+ const [split,setSplit]=useState(false);
  const [paymentChild,setPaymentChild]=useState<string>(m.childId||s.children[0]?.id||'');
  const [stockProduct,setStockProduct]=useState<string>(()=>m.kind==='stock'?(m.productId||s.products.find(x=>productStore(x)===(m.store==='household'?'household':'food'))?.id||''):'');
  type Field={key:string,label:string,type?:string,options?:[string,string][],value?:any,required?:boolean,maxLength?:number};
@@ -300,10 +316,15 @@ function ModalContent({modal:m,s,viewer,busy,month,act,close,edit,payment}:{moda
  async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();setErr('');const values:Row=Object.fromEntries(new FormData(e.currentTarget));fields.filter(f=>f.type==='number').forEach(f=>values[f.key]=Number(values[f.key]));let ok=false;
  if(twin){setErr(twin);return;}
  if(m.kind==='entity')ok=await act('save',{entity:m.entity,row:{...m.row,...values,id:m.row.id||crypto.randomUUID()}},setErr);
+ else if(m.kind==='ledger'&&split){
+  const parts=[0,1,2,3].filter(i=>values['part_method_'+i]!==undefined).map(i=>({method:String(values['part_method_'+i]),amount:Number(values['part_amount_'+i])}));
+  const rest:Row={...values};for(const k of Object.keys(rest))if(k.startsWith('part_')||k==='amount'||k==='method')delete rest[k];
+  ok=await act('ledger',{...rest,type:m.type,method:parts[0]?.method||'',amount:parts.reduce((a,x)=>a+x.amount,0),parts});
+ }
  else if(m.kind==='ledger')ok=await act('ledger',{...values,method:values.method||'',type:m.type});
  else if(m.kind==='stock')ok=await act('stock',{...values,kind:m.type});
  else if(m.kind==='void')ok=await act('void',{...values,id:m.id});
  else ok=await act(m.kind,values);
  if(ok)close();else setErr(old=>old||'Не удалось сохранить. Проверьте сообщение и введённые данные.');}
- return <><span className="eyebrow">NAMUNA BABY</span><h2>{tr(title)}</h2>{description&&<p className="modaldescription">{tr(description)}</p>}<form key={m.kind+JSON.stringify(m.row||{})+m.type} onSubmit={submit}><div className="formgrid">{fields.map(f=>f.key==='method'?<PaymentMethodField key={f.key} state={s}/>:f.type==='productGroup'?<ProductGroupField key={f.key} state={s} store={productStore(m.row)} value={f.value}/>:<label className={f.type==='textarea'?'full':''} key={f.key}>{tr(f.label)}{f.required&&<span className="required"> *</span>}{f.options?<select name={f.key} onChange={m.kind==='ledger'&&['payment','refund'].includes(m.type)&&f.key==='childId'?e=>setPaymentChild(e.target.value):m.kind==='stock'&&f.key==='productId'?e=>setStockProduct(e.target.value):undefined} required={f.required} defaultValue={f.value??f.options[0]?.[0]??''}>{!f.options.length&&<option value="">{tr("Нет записей")}</option>}{f.options.map(([v,n])=><option key={v} value={v}>{['childId','staffId','groupId','productId'].includes(f.key)?n:tr(n)}</option>)}</select>:f.type==='textarea'?<textarea name={f.key} required={f.required} defaultValue={f.value||''} maxLength={1000}/>:<input key={f.key==='amount'&&m.type==='payment'?paymentChild:m.kind==='stock'&&f.key==='price'?'price:'+stockProduct:f.key} onChange={m.kind==='entity'&&m.entity==='products'&&f.key==='name'?e=>{checkName(e.target.value);setErr('');}:undefined} aria-invalid={f.key==='name'&&twin?true:undefined} name={f.key} type={f.type||'text'} required={f.required} defaultValue={f.value??''} min={f.key==='amount'?1:f.type==='number'?0:undefined} step={f.type==='number'?(f.key==='qty'||f.key==='minimum'?'0.001':'1'):undefined} maxLength={f.maxLength??200}/>}</label>)}{m.kind==='ledger'&&m.type==='refund'&&<p className="full muted refundnote">{balance(s,paymentChild)<0?<>{tr('Остаток (аванс) ребёнка')}: <strong className="goodtext">{money(-balance(s,paymentChild))} {tr('сум')}</strong>. {tr('Возврат больше остатка создаст долг.')}</>:<>{tr('У ребёнка нет остатка: возврат создаст долг.')}</>}</p>}{m.kind==='ledger'&&['payment','refund'].includes(m.type)&&<AdmissionPicker s={s} childId={paymentChild}/>}</div>{twin&&!err&&<p className="debttext" role="alert">{tr(twin)}</p>}{err&&<p className="debttext" role="alert">{tr(err)}</p>}<div className="modalfooter"><button type="button" onClick={close}>{tr("Отмена")}</button><button className="primary" disabled={busy||Boolean(twin)} type="submit">{tr(busy?'Сохраняем…':'Сохранить')}<Check size={16}/></button></div></form></>;
+ return <><span className="eyebrow">NAMUNA BABY</span><h2>{tr(title)}</h2>{description&&<p className="modaldescription">{tr(description)}</p>}<form key={m.kind+JSON.stringify(m.row||{})+m.type} onSubmit={submit}><div className="formgrid">{fields.filter(f=>!(split&&(f.key==='amount'||f.key==='method'))).map(f=>f.key==='method'?<PaymentMethodField key={f.key} state={s}/>:f.type==='productGroup'?<ProductGroupField key={f.key} state={s} store={productStore(m.row)} value={f.value}/>:<label className={f.type==='textarea'?'full':''} key={f.key}>{tr(f.label)}{f.required&&<span className="required"> *</span>}{f.options?<select name={f.key} onChange={m.kind==='ledger'&&['payment','refund'].includes(m.type)&&f.key==='childId'?e=>setPaymentChild(e.target.value):m.kind==='stock'&&f.key==='productId'?e=>setStockProduct(e.target.value):undefined} required={f.required} defaultValue={f.value??f.options[0]?.[0]??''}>{!f.options.length&&<option value="">{tr("Нет записей")}</option>}{f.options.map(([v,n])=><option key={v} value={v}>{['childId','staffId','groupId','productId'].includes(f.key)?n:tr(n)}</option>)}</select>:f.type==='textarea'?<textarea name={f.key} required={f.required} defaultValue={f.value||''} maxLength={1000}/>:<input key={f.key==='amount'&&m.type==='payment'?paymentChild:m.kind==='stock'&&f.key==='price'?'price:'+stockProduct:f.key} onChange={m.kind==='entity'&&m.entity==='products'&&f.key==='name'?e=>{checkName(e.target.value);setErr('');}:undefined} aria-invalid={f.key==='name'&&twin?true:undefined} name={f.key} type={f.type||'text'} required={f.required} defaultValue={f.value??''} min={f.key==='amount'?1:f.type==='number'?0:undefined} step={f.type==='number'?(f.key==='qty'||f.key==='minimum'?'0.001':'1'):undefined} maxLength={f.maxLength??200}/>}</label>)}{m.kind==='ledger'&&m.type==='refund'&&<p className="full muted refundnote">{balance(s,paymentChild)<0?<>{tr('Остаток (аванс) ребёнка')}: <strong className="goodtext">{money(-balance(s,paymentChild))} {tr('сум')}</strong>. {tr('Возврат больше остатка создаст долг.')}</>:<>{tr('У ребёнка нет остатка: возврат создаст долг.')}</>}</p>}{m.kind==='ledger'&&m.type==='payment'&&<label className="full splitswitch"><input type="checkbox" checked={split} onChange={e=>setSplit(e.target.checked)}/>{tr('Оплата по частям (например, наличные + карта)')}</label>}{m.kind==='ledger'&&m.type==='payment'&&split&&<SplitPaymentField state={s} suggested={Math.max(0,balance(s,paymentChild))||undefined}/>}{m.kind==='ledger'&&['payment','refund'].includes(m.type)&&<AdmissionPicker s={s} childId={paymentChild}/>}</div>{twin&&!err&&<p className="debttext" role="alert">{tr(twin)}</p>}{err&&<p className="debttext" role="alert">{tr(err)}</p>}<div className="modalfooter"><button type="button" onClick={close}>{tr("Отмена")}</button><button className="primary" disabled={busy||Boolean(twin)} type="submit">{tr(busy?'Сохраняем…':'Сохранить')}<Check size={16}/></button></div></form></>;
 }
