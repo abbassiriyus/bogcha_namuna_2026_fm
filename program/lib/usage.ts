@@ -9,6 +9,9 @@ export const BILLING_DAYS = 25;
 const counted = (status: string) => status === 'Присутствует';
 const tuitionPayment = (line: Row) => !line.void && (line.category === undefined || line.category === '' || line.category === 'Обучение');
 
+// Forecast: the child keeps coming on every school day left in the month (5- or 6-day week) without paying more.
+export type Forecast = { today: string; week: 5 | 6 };
+
 export type ChildUsage = {
   child: Row;
   daily: boolean;        // the tariff is per day
@@ -21,13 +24,35 @@ export type ChildUsage = {
   left: number;          // paid - cost: > 0 money left, < 0 debt
   paidDays: number;      // how many days the payments cover
   leftDays: number;      // how many more days the money left covers
+  aheadDays: number;     // forecast: school days still to come in the month
+  endMonthDays: number;  // forecast: days in the month if the child comes on all of them
+  endMonthCost: number;  // forecast: what the month will cost then
+  endLeft: number;       // forecast: money left (> 0) or debt (< 0) at the end of the month without new payments
 };
 
-export function childUsage(s: State, child: Row, month: string): ChildUsage {
+const pad = (n: number) => String(n).padStart(2, '0');
+export function lastDayOf(month: string) {
+  const [y, m] = month.split('-').map(Number);
+  return `${month}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+}
+// School days of the month from `from` on (Sunday never; Saturday only for a 6-day week).
+export function schoolDays(month: string, from: string, week: 5 | 6) {
+  const out: string[] = [], last = lastDayOf(month);
+  for (let d = 1; d <= Number(last.slice(8)); d++) {
+    const iso = `${month}-${pad(d)}`;
+    if (iso < from) continue;
+    const day = new Date(iso + 'T12:00:00Z').getUTCDay();
+    if (day === 0 || (day === 6 && week === 5)) continue;
+    out.push(iso);
+  }
+  return out;
+}
+
+export function childUsage(s: State, child: Row, month: string, forecast?: Forecast): ChildUsage {
   const daily = child.plan === 'За день';
   const tariff = Math.max(0, (Number(child.fee) || 0) - (Number(child.discount) || 0));
   const rate = daily ? tariff : tariff / BILLING_DAYS;
-  const last = month + '-31';
+  const last = lastDayOf(month);
   const from = String(child.start || '');
   const byMonth = new Map<string, Set<string>>();
   for (const mark of s.attendance) {
@@ -47,20 +72,44 @@ export function childUsage(s: State, child: Row, month: string): ChildUsage {
     paid += sign * line.amount;
     if (line.date.startsWith(month)) monthPaid += sign * line.amount;
   }
-  const left = paid - cost;
+  const left = paid - cost, monthCost = costOf(monthDays);
+
+  // Days still to come: school days from today (or the start date) to the end of the month that have no mark yet.
+  let aheadDays = 0;
+  if (forecast && child.status === 'Посещает' && last >= forecast.today) {
+    const marked = new Set(s.attendance.filter(a => a.childId === child.id && a.date.startsWith(month)).map(a => a.date));
+    const begin = [forecast.today, from, month + '-01'].sort().at(-1)!;
+    aheadDays = schoolDays(month, begin, forecast.week).filter(day => !marked.has(day)).length;
+  }
+  const endMonthDays = monthDays + aheadDays, endMonthCost = costOf(endMonthDays);
   return {
-    child, daily, rate, monthDays, monthCost: costOf(monthDays), monthPaid, paid, cost, left,
+    child, daily, rate, monthDays, monthCost, monthPaid, paid, cost, left,
     paidDays: rate > 0 ? Math.floor(Math.max(0, paid) / rate + 1e-9) : 0,
     leftDays: rate > 0 && left > 0 ? Math.floor(left / rate + 1e-9) : 0,
+    aheadDays, endMonthDays, endMonthCost, endLeft: left - (endMonthCost - monthCost),
   };
 }
 
 // Children worth a line: those who attend, and anyone with visits or payments up to the end of the month.
-export function usageRows(s: State, month: string) {
+export function usageRows(s: State, month: string, forecast?: Forecast) {
+  const last = lastDayOf(month);
   return s.children
-    .filter(child => child.status === 'Посещает' || s.attendance.some(a => a.childId === child.id && a.date <= month + '-31') ||
-      s.ledger.some(l => l.childId === child.id && l.type === 'payment' && l.date <= month + '-31'))
-    .map(child => childUsage(s, child, month));
+    .filter(child => child.status === 'Посещает' || s.attendance.some(a => a.childId === child.id && a.date <= last) ||
+      s.ledger.some(l => l.childId === child.id && l.type === 'payment' && l.date <= last))
+    .map(child => childUsage(s, child, month, forecast));
+}
+
+export const usageFilters = ['all', 'paidMonth', 'unpaidMonth', 'debt', 'endDebt', 'money'] as const;
+export type UsageFilter = (typeof usageFilters)[number];
+export function filterUsage(rows: ChildUsage[], filter: UsageFilter) {
+  switch (filter) {
+    case 'paidMonth': return rows.filter(r => r.monthPaid > 0);
+    case 'unpaidMonth': return rows.filter(r => r.monthPaid <= 0);
+    case 'debt': return rows.filter(r => r.left < 0);
+    case 'endDebt': return rows.filter(r => r.endLeft < 0);
+    case 'money': return rows.filter(r => r.left > 0);
+    default: return rows;
+  }
 }
 
 export function usageTotals(rows: ChildUsage[]) {
@@ -71,5 +120,8 @@ export function usageTotals(rows: ChildUsage[]) {
     inDebt: rows.filter(row => row.left < 0).length,
     monthCost: rows.reduce((sum, row) => sum + row.monthCost, 0),
     monthDays: rows.reduce((sum, row) => sum + row.monthDays, 0),
+    endDebt: rows.reduce((sum, row) => sum + Math.max(0, -row.endLeft), 0),
+    endLeft: rows.reduce((sum, row) => sum + Math.max(0, row.endLeft), 0),
+    endInDebt: rows.filter(row => row.endLeft < 0).length,
   };
 }

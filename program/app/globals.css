@@ -73,3 +73,6 @@ tr.selected td{background:#eef6ff}
 .panel.usage .unit{font-size:11px;font-weight:500;color:#89928f}
 .panel.usage>.hint{padding:0 24px 12px;margin:0}
 @media (max-width:760px){.usagemetrics{grid-template-columns:1fr}}
+.panel.usage .usagetools{padding:0 24px 12px;border:0}
+.panel.usage .usagetools select{max-width:320px}
+.usagemetrics>div.forecast{background:#fff8ef;border-color:#f6dfc0}
