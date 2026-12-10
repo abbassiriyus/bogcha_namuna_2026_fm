@@ -242,3 +242,7 @@ tr.totalrow td{font-weight:800;color:#131f58}
 .atttable td:nth-child(7){min-width:120px;max-width:170px}
 .atttable th{white-space:normal}
 .atttable .textbtn{text-align:left;display:block}
+.movebar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px;padding:10px 16px;background:#eef5ff;border-bottom:1px solid var(--line)}
+.movebar strong{margin-right:auto}
+th.pickcol,td.pickcol{width:34px;padding-right:0}
+.movelist{display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto;padding:8px 10px;border:1px solid var(--line);border-radius:10px}

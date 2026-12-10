@@ -235,7 +235,7 @@
   "Отмечайте детей каждый день. История изменений сохраняется.": "Bolalar davomatini har kuni belgilang. O‘zgarishlar tarixi saqlanadi.",
   "Дата посещаемости": "Davomat sanasi",
   "Присутствуют:": "Kelganlar:",
-  "Отметить всех": "Barchasini belgilash",
+  "Отметить всех": "Hammasini belgilash",
   "Месяц закрыт от изменений.": "Bu oy uchun ma’lumotlarni tahrirlash yopilgan.",
   "Отметка за день": "Kunlik davomat",
   "Питание / ограничения": "Ovqatlanish / cheklovlar",
@@ -1025,5 +1025,14 @@
   "Как считается. «Ожидается» — уже поступившее плюс то, что стоят оставшиеся дни месяца, если дети будут ходить как обычно (приходили в {k} отмеченных дней), × доля начислений, которую родители оплачивали за последние полные месяцы ({r}). «Если оплатят все, с долгами» — если дети придут каждый оставшийся рабочий день и все долги, с начальными остатками, будут погашены. Следующий месяц — тарифы детей, которые ходят ({c}), × обычная доля посещённых дней ({d}), минус авансы ({a}), × та же доля оплаты.": "Qanday hisoblanadi. «Kutilmoqda» — tushgan pul va oyning qolgan kunlari narxi, agar bolalar odatdagidek kelsa (belgilangan kunlarning {k} ida kelgan), × so‘nggi to‘liq oylarda ota-onalar hisoblanganning qancha qismini to‘lagani ({r}). «Hamma to‘lasa, qarzlar bilan» — bolalar qolgan har bir ish kunida kelsa va barcha qarzlar, boshlang‘ich qoldiqlar bilan, to‘lansa. Keyingi oy — keladigan bolalar tariflari ({c}) × odatdagi kelgan kunlar ulushi ({d}), minus avanslar ({a}), × o‘sha to‘lash ulushi.",
   "болел": "kasal",
   "заявление": "ariza",
-  "без причины": "sababsiz"
+  "без причины": "sababsiz",
+  "Перевести в группу": "Guruhga ko‘chirish",
+  "Перевести в другую группу": "Boshqa guruhga ko‘chirish",
+  "Посещаемость, лицевой счёт и тариф ребёнка не меняются: меняется только группа.": "Bolaning davomati, hisobi va tarifi o‘zgarmaydi: faqat guruhi o‘zgaradi.",
+  "В какую группу": "Qaysi guruhga",
+  "Кого переводим": "Kimlar ko‘chiriladi",
+  "Выбрано детей": "Tanlangan bolalar",
+  "Снять выбор": "Tanlovni bekor qilish",
+  "Выберите детей": "Bolalarni tanlang",
+  "Дети уже в этой группе": "Bolalar allaqachon shu guruhda"
 }

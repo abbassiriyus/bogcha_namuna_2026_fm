@@ -422,6 +422,17 @@ export function reduce(input:State, action:Row, actor:string):State {
    const period = tuitionPeriod(s, child, p.month);
    reconcileTuition(s, child, p.month, period, id, p.month + '-01', issueMonthly);
   }
+ }else if(type==='moveGroup'){
+  // children go to another group; their attendance, account and tariff stay as they are
+  requireThat(Array.isArray(p.childIds)&&p.childIds.length>0&&p.childIds.length<=500,'Выберите детей');
+  const g=s.groups.find(x=>x.id===p.groupId);requireThat(Boolean(g),'Выберите группу');
+  const moving=[...new Set(p.childIds as string[])].map(id=>s.children.find(c=>c.id===id));
+  requireThat(moving.every(Boolean),'Ребёнок не найден');
+  const coming=(moving as Row[]).filter(c=>c.groupId!==g!.id);
+  requireThat(coming.length>0,'Дети уже в этой группе');
+  const seats=s.children.filter(c=>c.groupId===g!.id&&c.status==='Посещает').length+coming.filter(c=>c.status==='Посещает').length;
+  requireThat(seats<=g!.capacity,'В группе нет свободных мест');
+  for(const c of coming)c.groupId=g!.id;
  }else if(type==='staffTime'){
   // an employee's day: when they came and left, or why not (ill, on leave, day off); everything empty removes the day
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
