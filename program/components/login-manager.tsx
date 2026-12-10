@@ -19,7 +19,9 @@ async function call(path: string, body?: Row) {
   if (!r.ok) throw new Error(data.error || (r.status === 404 ? 'Управление логинами доступно только на сервере сада' : 'Ошибка ' + r.status));
   return data;
 }
-const newPassword = () => String(Math.floor(100000 + Math.random() * 900000));
+// 4 easy digits (the owner's choice); the sign-in service closes a login for a day after 15 wrong passwords.
+const weakPassword = (p: string) => /^(\d)\1{3}$/.test(p) || '0123456789'.includes(p) || '9876543210'.includes(p) || /^(\d\d)\1$/.test(p) || /^(19|20)/.test(p);
+const newPassword = (): string => { const p = String(Math.floor(Math.random() * 10000)).padStart(4, '0'); return weakPassword(p) ? newPassword() : p; };
 
 export function LoginManager({state, act, busy}: {state: State; act: Act; busy: boolean}) {
   const {tr} = useInterface();

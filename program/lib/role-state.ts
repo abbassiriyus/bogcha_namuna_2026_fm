@@ -143,7 +143,7 @@ export function visibleState(source:State,viewer:Viewer):State {
     for(const mark of source.attendance)if(isPresent(mark.status))counts[mark.date]=(counts[mark.date]??0)+1;
     result.portionsByDate=counts;
   }
-  if(read('staff'))result.staff=source.staff;
+  if(read('staff')){result.staff=source.staff;result.staffTimes=source.staffTimes??[];}
   if(read('stock')||read('supplies')){
     // Each warehouse is shown only to those who have its right; movements follow their product.
     result.products=source.products.filter(p=>read(productSection(p)));

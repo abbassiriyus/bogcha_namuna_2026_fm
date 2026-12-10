@@ -5,7 +5,7 @@ export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
 // monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
 type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
-export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>};
+export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[]};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
@@ -112,6 +112,15 @@ export function balancesByPaymentMethod(s:State) {
  }
  return Array.from(byKey.values());
 }
+// Kinds of expenses: the usual ones, then every kind the kindergarten wrote itself (kept in its expense lines,
+// a cancelled one too, so a kind added once stays in the list).
+export const standardExpenseCategories = ['Продукты','Аренда','Коммунальные услуги','Хозтовары','Ремонт','Реклама','Прочее'];
+export const expenseCategoryKey = (name:string) => foldMethod(name);
+export function expenseCategoryList(s:State) {
+ const names = new Map(standardExpenseCategories.map(n=>[expenseCategoryKey(n),n]));
+ for (const line of s.ledger) if (line.type==='expense' && typeof line.category==='string' && line.category.trim() && !names.has(expenseCategoryKey(line.category))) names.set(expenseCategoryKey(line.category),cleanMethod(line.category));
+ return [...names.values()];
+}
 function recordPaymentMethod(s:State, raw:unknown, creatingOnly:boolean) {
  requireThat(typeof raw==='string' && raw.trim(),'Выберите тип оплаты');
  const name = cleanMethod(raw), key = paymentMethodKey(name);
@@ -133,6 +142,8 @@ export const isAttendanceEntry = (entry: Row) => isVisitEntry(entry) || entry.tr
 // and never more than the tariff (25 days or more). What was paid and not used stays on the child's account as an advance
 // for the next months, and can be given back with a refund.
 export const BILLING_DAYS = 25;
+// An employee's day in the staff time sheet.
+export const staffDayStatuses = ['Пришёл','Болеет','Отпуск','Отгул','Не пришёл','Выходной'];
 // The owner may count a month as another number of days (1-31) in the settings.
 export const billingDays = (s: State) => { const n = Number(s.settings?.billingDays); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : BILLING_DAYS; };
 export const billsByDays = (s: State) => s.settings?.billing === 'days';
@@ -395,6 +406,7 @@ export function reduce(input:State, action:Row, actor:string):State {
   if(['charge','payment','credit','refund'].includes(p.type))requireThat(s.children.some(c=>c.id===p.childId),'Выберите ребёнка');
   if(['salary','salarypay'].includes(p.type))requireThat(s.staff.some(c=>c.id===p.staffId),'Выберите сотрудника');
   requireThat(!['credit','refund'].includes(p.type)||p.note.trim(),'Укажите основание');
+  if(p.type==='expense'){requireThat(p.category.trim().length<=60&&!/[\u0000-\u001f\u007f]/u.test(p.category),'Укажите вид расхода длиной до 60 символов');p.category=expenseCategoryList(s).find(n=>expenseCategoryKey(n)===expenseCategoryKey(p.category))??(cleanMethod(p.category)||'Прочее');}
   const {type: operation, childId, staffId, amount: sum, date: posted, note, category} = p;
   if(parts){
    parts.forEach((part,i)=>s.ledger.push({id:i?id+':'+i:id, type: operation, childId, amount: part.amount, date: posted, note, category, method: recordPaymentMethod(s,part.method,false), void:false, by: actor, ...(parts.length>1?{split:id}:{})}));
@@ -410,6 +422,21 @@ export function reduce(input:State, action:Row, actor:string):State {
    const period = tuitionPeriod(s, child, p.month);
    reconcileTuition(s, child, p.month, period, id, p.month + '-01', issueMonthly);
   }
+ }else if(type==='staffTime'){
+  // an employee's day: when they came and left, or why not (ill, on leave, day off); everything empty removes the day
+  requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
+  requireThat(s.staff.some(x=>x.id===p.staffId),'Выберите сотрудника');
+  const time=(v:unknown)=>{const t=v===undefined||v===null?'':String(v);requireThat(t===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(t),'Проверьте время');return t;};
+  const came=time(p.in),left=time(p.out),note=String(p.note??'').trim();
+  requireThat(p.status===undefined||p.status===''||staffDayStatuses.includes(p.status),'Неверный статус');
+  requireThat(note.length<=200,'Слишком длинный комментарий');
+  requireThat(!came||!left||left>=came,'Время ухода раньше времени прихода');
+  const status=came||left?'Пришёл':String(p.status||'');
+  requireThat(!left||came||status==='Пришёл','Сначала укажите время прихода');
+  s.staffTimes??=[];
+  const i=s.staffTimes.findIndex(x=>x.date===p.date&&x.staffId===p.staffId);
+  if(!status&&!note){if(i>=0)s.staffTimes.splice(i,1);}
+  else{const row:Row={id:p.date+':'+p.staffId,date:p.date,staffId:p.staffId,status:status||'Пришёл',...(came?{in:came}:{}),...(left?{out:left}:{}),...(note?{note}:{}),by:actor};if(i>=0)s.staffTimes[i]=row;else s.staffTimes.push(row);}
  }else if(type==='health'){
   // the nurse's morning check of one day: temperature, skin, mouth; an empty row removes the record
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя заполнять будущие даты');open(p.date);

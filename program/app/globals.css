@@ -158,3 +158,34 @@ a.primary.button{display:inline-flex;align-items:center;padding:10px 18px;border
 .split-row{display:grid;grid-template-columns:1fr 160px auto;gap:8px;align-items:center}
 .split-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 @media(max-width:760px){.split-row{grid-template-columns:1fr 110px auto}}
+/* Cash desk views, period chips, the children's sheet; staff time; nurse's ticks. */
+.cashtabs{display:inline-flex;margin:0 0 14px;flex-wrap:wrap}
+.chip{min-height:30px;padding:5px 11px;font-size:11px;border-radius:16px;gap:5px}
+.chip.active{background:var(--green);color:#fff;border-color:var(--green)}
+.cashperiod{padding:0 0 14px}
+.cashperiod .presets{display:flex;flex-wrap:wrap;gap:6px}
+.panel.cash td.numeric,.panel.cash th{text-align:right}
+.panel.cash th:first-child,.panel.cash td:first-child{text-align:left}
+.cashdays th,.childsheet th{text-align:center!important;white-space:normal;vertical-align:middle;border-left:1px solid #f0f3ee}
+.sheetgroup{margin-top:18px}
+.sheetgroup h3{padding:6px 20px 10px}
+.childsheet th{background:#fff6d6;color:#5b5230}
+.childsheet td,.childsheet th{padding:8px 10px}
+.childsheet td.name{text-align:left}
+.childsheet td:first-child{text-align:center}
+tr.totalrow td{font-weight:800;color:#131f58}
+.timecell{display:flex;align-items:center;gap:6px}
+.timecell input{min-height:34px;padding:6px 8px}
+.stafftime td input:not([type=time]){min-width:140px}
+.stafftime .toolbar .muted strong{color:#131f58}
+.healthbulk{background:#f6f9ff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.healthbulk input{max-width:150px}
+.healthbulk input.temp{max-width:80px;text-align:center;font-weight:700}
+.healthbulk small{flex-basis:100%}
+.healthtable input[type=checkbox],.healthtable th input[type=checkbox]{width:18px;height:18px;min-width:0;min-height:0;padding:0}
+.healthtable tr.picked td{background:#eef4ff}
+.childpicker label{display:block}
+.childpickrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.childpickrow select{flex:0 1 220px;margin-top:0!important}
+.childpickrow .search{min-width:200px}
+.childpickrow .search input{margin-top:0!important}

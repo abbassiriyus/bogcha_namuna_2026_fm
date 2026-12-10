@@ -26,6 +26,9 @@ export function HealthPage({s, today, canWrite, busy, act, say, onExport}: Props
   const [filter, setFilter] = useState('all');
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [error, setError] = useState('');
+  // several children ticked at once get the same temperature (and skin / mouth) in one go, then «Сохранить»
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulk, setBulk] = useState<Draft>({temp: '', skin: '', mouth: ''});
   const changed = Object.keys(drafts).length;
 
   const children = useMemo(() => {
@@ -50,7 +53,7 @@ export function HealthPage({s, today, canWrite, busy, act, say, onExport}: Props
   function changeDate(next: string) {
     if (!next || next > today) return;
     if (changed && !window.confirm(tr('Несохранённые записи будут потеряны. Перейти на другую дату?'))) return;
-    setDrafts({}); setError(''); setDate(next);
+    setDrafts({}); setError(''); setPicked(new Set()); setDate(next);
   }
   function allClean() {
     const clean = lang === 'uz' ? 'toza' : 'чистая';
@@ -59,6 +62,21 @@ export function HealthPage({s, today, canWrite, busy, act, say, onExport}: Props
       for (const c of children) { const v = next[c.id] ?? value(c); if (!v.skin || !v.mouth) next[c.id] = {...v, skin: v.skin || clean, mouth: v.mouth || clean}; }
       return next;
     });
+  }
+  const shownPicked = children.filter(c => picked.has(c.id));
+  const allPicked = children.length > 0 && shownPicked.length === children.length;
+  const togglePick = (id: string) => setPicked(p => { const next = new Set(p); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  function applyBulk() {
+    setError('');
+    if (!shownPicked.length) { setError('Отметьте детей галочкой'); return; }
+    if (!bulk.temp.trim() && !bulk.skin.trim() && !bulk.mouth.trim()) { setError('Укажите температуру, кожу или полость рта'); return; }
+    if (bulk.temp.trim() && parseTemperature(bulk.temp) === null) { setError('Температура: от 34 до 42,5'); return; }
+    setDrafts(d => {
+      const next = {...d};
+      for (const c of shownPicked) { const v = next[c.id] ?? value(c); next[c.id] = {temp: bulk.temp.trim() || v.temp, skin: bulk.skin.trim() || v.skin, mouth: bulk.mouth.trim() || v.mouth}; }
+      return next;
+    });
+    setPicked(new Set());
   }
   async function save() {
     setError('');
@@ -82,13 +100,22 @@ export function HealthPage({s, today, canWrite, busy, act, say, onExport}: Props
           <option value="empty">{tr('Ещё не осмотрены')}</option><option value="high">{tr('Температура 37,1 и выше')}</option></select>
         {canWrite && <button type="button" onClick={allClean}><Sparkles size={15}/>{tr('Кожа и рот — чистые у всех пустых')}</button>}
       </div>
+      {canWrite && <div className="toolbar healthbulk">
+        <span><strong>{tr('Отмечено')}: {shownPicked.length}</strong></span>
+        <input className="temp" inputMode="decimal" placeholder="36,6" value={bulk.temp} onChange={e => setBulk({...bulk, temp: e.target.value})} aria-label={tr('Температура тела') + ' — ' + tr('отмеченным')}/>
+        <input list="health-skin" maxLength={60} placeholder={tr('Кожа')} value={bulk.skin} onChange={e => setBulk({...bulk, skin: e.target.value})} aria-label={tr('Кожа') + ' — ' + tr('отмеченным')}/>
+        <input list="health-mouth" maxLength={60} placeholder={tr('Полость рта')} value={bulk.mouth} onChange={e => setBulk({...bulk, mouth: e.target.value})} aria-label={tr('Полость рта') + ' — ' + tr('отмеченным')}/>
+        <button type="button" disabled={!shownPicked.length} onClick={applyBulk}><Check size={15}/>{tr('Записать отмеченным')}</button>
+        <small className="muted">{tr('Отметьте детей галочкой, впишите температуру и нажмите «Записать отмеченным», затем «Сохранить».')}</small>
+      </div>}
       {error && <p className="debttext health-error" role="alert">{tr(error)}</p>}
       <datalist id="health-skin">{skinWords[lang].map(w => <option key={w} value={w}/>)}</datalist>
       <datalist id="health-mouth">{mouthWords[lang].map(w => <option key={w} value={w}/>)}</datalist>
-      <div className="tablewrap"><table className="healthtable"><thead><tr><th>№</th><th>{tr('Ребёнок')}</th><th>{tr('Температура тела')}</th><th>{tr('Кожа')}</th><th>{tr('Полость рта')}</th><th></th></tr></thead>
+      <div className="tablewrap"><table className="healthtable"><thead><tr>{canWrite && <th><input type="checkbox" aria-label={tr('Отметить всех')} checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(children.map(c => c.id)))}/></th>}<th>№</th><th>{tr('Ребёнок')}</th><th>{tr('Температура тела')}</th><th>{tr('Кожа')}</th><th>{tr('Полость рта')}</th><th></th></tr></thead>
         <tbody>{children.map((c, i) => {
           const v = value(c), t = parseTemperature(v.temp), saved = healthRecord(s, date, c.id);
-          return <tr key={c.id} className={drafts[c.id] ? 'edited' : ''}>
+          return <tr key={c.id} className={(drafts[c.id] ? 'edited' : '') + (picked.has(c.id) ? ' picked' : '')}>
+            {canWrite && <td><input type="checkbox" aria-label={tr('Отметить') + ' ' + c.name} checked={picked.has(c.id)} onChange={() => togglePick(c.id)}/></td>}
             <td>{i + 1}</td>
             <td><strong>{c.name}</strong><small>{s.groups.find(g => g.id === c.groupId)?.name}</small></td>
             <td><input className={'temp' + (t === null ? ' wrong' : t && t >= 37.1 ? ' hot' : '')} inputMode="decimal" placeholder="36,6" disabled={!canWrite} value={v.temp} onChange={e => edit(c, 'temp', e.target.value)} aria-label={tr('Температура тела') + ' ' + c.name}/></td>
