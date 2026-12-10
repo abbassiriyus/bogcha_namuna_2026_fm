@@ -1,5 +1,5 @@
 import {balancesByPaymentMethod, demo, empty, isPresent, netCharges, paymentMethodList, reduce, type Row, type State} from './model.ts';
-import {actionAllowed, addableSections, coverageManagerRights, emptyBook, ledgerSection, mayRead, mayWrite, normalizeEmail, sections, type MonthlySummary, type Rights, type Viewer} from './roles.ts';
+import {actionAllowed, addableSections, coverageManagerRights, emptyBook, ledgerSection, mayRead, mayWrite, normalizeEmail, productSection, sections, type MonthlySummary, type Rights, type Viewer} from './roles.ts';
 
 import {addSalesDemo} from './crm-demo.ts';
 import {crmScope,rosterScope,scopedCoreAllowed,applyAttendance} from './crm-access.ts';
@@ -144,7 +144,12 @@ export function visibleState(source:State,viewer:Viewer):State {
     result.portionsByDate=counts;
   }
   if(read('staff'))result.staff=source.staff;
-  if(read('stock')){result.stock=source.stock;result.products=source.products;}
+  if(read('stock')||read('supplies')){
+    // Each warehouse is shown only to those who have its right; movements follow their product.
+    result.products=source.products.filter(p=>read(productSection(p)));
+    const shown=new Set(result.products.map(p=>p.id));
+    result.stock=source.stock.filter(m=>shown.has(m.productId));
+  }
   if(read('finance'))result.tuition=source.tuition;
   if(read('expenses'))result.cashTotals=balancesByPaymentMethod(source);
   if(read('finance')||read('expenses')||read('staff')){
@@ -152,7 +157,7 @@ export function visibleState(source:State,viewer:Viewer):State {
     result.paymentMethods=paymentMethodList(source);
   }
   if(read('reports'))result.summaries=reportSummaries(source);
-  if(['attendance','finance','expenses','staff','stock'].some(read))result.closed=source.closed;
+  if(['attendance','finance','expenses','staff','stock','supplies'].some(read))result.closed=source.closed;
   crmScope(source,viewer,result);rosterScope(source,viewer,result);
   return result;
 }

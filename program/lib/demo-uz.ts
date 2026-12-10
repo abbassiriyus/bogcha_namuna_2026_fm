@@ -14,7 +14,8 @@ const samples: Record<string, string> = {
   'Оплата за месяц': 'Oylik to‘lov', 'Плата за месяц': 'Oylik to‘lov', 'Аренда (пример)': 'Ijara (namuna)',
   'Частичная оплата (пример)': 'Qisman to‘lov (namuna)',
   'Закупка продуктов (пример)': 'Oziq-ovqat xaridi (namuna)', 'Пример поступления': 'Namunaviy kirim',
-  'Рис': 'Guruch', 'Молоко': 'Sut', 'Яблоки': 'Olma', 'Меню на сегодня': 'Bugungi taomnoma',
+  'Рис': 'Guruch', 'Молоко': 'Sut', 'Яблоки': 'Olma', 'Жидкое мыло': 'Suyuq sovun',
+  'Средство для мытья посуды': 'Idish yuvish vositasi', 'Бумажные полотенца': 'Qog‘oz sochiqlar', 'Меню на сегодня': 'Bugungi taomnoma',
   'Овсяная каша, чай, хлеб': 'Suli bo‘tqasi, choy, non', 'Овощной суп, плов, салат': 'Sabzavotli sho‘rva, palov, salat',
   'Яблоко, йогурт': 'Olma, yogurt', 'Картофельное пюре с котлетой': 'Kartoshka pyuresi va kotlet',
 };

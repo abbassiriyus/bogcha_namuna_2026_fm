@@ -46,3 +46,10 @@
   .attendance-table .attendance-child { display: block; padding-bottom: 8px; }
   .attendance-table .attendance-child .person { min-height: 26px; font-size: 14px; }
 }
+/* The small line at the top while the server installs a new version (components/update-notice.tsx). */
+.updatebar{position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:5px 12px;border-radius:999px;background:#131f58;color:#fff;font-size:11px;font-weight:600;line-height:1.3;box-shadow:0 4px 14px rgba(19,31,88,.28)}
+.updatebar i{flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:#ffd166;animation:updatepulse 1s ease-in-out infinite}
+.updatebar button{min-height:0;padding:2px 9px;border:1px solid rgba(255,255,255,.55);border-radius:999px;background:transparent;color:#fff;font:inherit;cursor:pointer}
+.updatebar button:hover{background:rgba(255,255,255,.14)}
+@keyframes updatepulse{50%{opacity:.25}}
+@media print{.updatebar{display:none!important}}

@@ -30,6 +30,49 @@ export const paymentMethodKey = (name:string) => standardByLabel.get(foldMethod(
 export function paymentMethodLabel(name:string, language:'ru'|'uz') {
  return standardByLabel.get(foldMethod(name))?.[language] ?? cleanMethod(name);
 }
+// Two warehouses share the product and movement lists. A product without `store` belongs to the food
+// warehouse, so records made before the household warehouse existed stay where they were.
+export const stores = ['food','household'] as const;
+export type Store = (typeof stores)[number];
+export const productStore = (product:Row|undefined):Store => product?.store === 'household' ? 'household' : 'food';
+// Product groups ("Моющие средства", ...) are free text. The suggested ones keep their Russian value in
+// the records, like the standard payment methods, and are shown in the interface language.
+const standardGroups:Record<Store,{ru:string;uz:string}[]> = {
+ food: [
+  {ru:'Крупы и мука', uz:'Yorma va un'}, {ru:'Молочные продукты', uz:'Sut mahsulotlari'},
+  {ru:'Мясо и птица', uz:'Go‘sht va parranda'}, {ru:'Овощи и фрукты', uz:'Sabzavot va mevalar'},
+  {ru:'Бакалея', uz:'Baqqollik mollari'}, {ru:'Напитки', uz:'Ichimliklar'},
+ ],
+ household: [
+  {ru:'Моющие средства', uz:'Yuvuvchi vositalar'}, {ru:'Средства гигиены', uz:'Gigiyena vositalari'},
+  {ru:'Канцтовары', uz:'Kanselyariya mollari'}, {ru:'Посуда и инвентарь', uz:'Idish-tovoq va jihozlar'},
+  {ru:'Постельное бельё', uz:'Choyshab va yotoq jihozlari'}, {ru:'Игрушки', uz:'O‘yinchoqlar'},
+ ],
+};
+const groupByLabel = new Map(stores.flatMap(store => standardGroups[store].flatMap(group =>
+ [group.ru, group.uz].map(label => [foldMethod(label), group] as const))));
+export const productGroupKey = (name:string) => foldMethod(groupByLabel.get(foldMethod(name))?.ru ?? name);
+export const productGroup = (product:Row) => typeof product.category === 'string' ? cleanMethod(product.category) : '';
+export function productGroupLabel(name:string, language:'ru'|'uz') {
+ return groupByLabel.get(foldMethod(name))?.[language] ?? cleanMethod(name);
+}
+// Groups to offer in one warehouse: the suggested ones first, then the nursery's own, in the order they appeared.
+export function productGroupList(s:State, store:Store) {
+ const names = new Map<string,string>();
+ for (const group of standardGroups[store]) names.set(productGroupKey(group.ru),group.ru);
+ for (const product of s.products) {
+  const name = productGroup(product);
+  if (name && productStore(product) === store && !names.has(productGroupKey(name))) names.set(productGroupKey(name),name);
+ }
+ return Array.from(names.values());
+}
+function recordProductGroup(s:State, store:Store, raw:unknown) {
+ if (raw === undefined || raw === '') return '';
+ requireThat(typeof raw==='string' && cleanMethod(raw).length<=60 && !/[\u0000-\u001f\u007f]/u.test(raw),'Укажите название группы длиной до 60 символов');
+ const name = cleanMethod(raw);
+ if (!name) return '';
+ return productGroupList(s,store).find(known=>productGroupKey(known)===productGroupKey(name)) ?? name;
+}
 const cashSigns = new Map([['payment',1], ['refund',-1], ['expense',-1], ['salarypay',-1]]);
 export const usesPaymentMethod = (operation:string) => cashSigns.has(operation);
 export function paymentMethodList(s:State) {
@@ -203,7 +246,16 @@ export function reduce(input:State, action:Row, actor:string):State {
   }
   if(p.entity==='groups')requireThat(Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity>=s.children.filter(c=>c.groupId===r.id&&c.status==='Посещает').length,'Вместимость меньше числа детей или не указана');
   if(p.entity==='staff')requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');
-  if(p.entity==='products')requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
+  if(p.entity==='products'){
+   requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
+   // The warehouse is chosen once, when the product is created; its movements stay with it.
+   const existing=rows.find(x=>x.id===r.id);
+   requireThat(r.store===undefined||stores.includes(r.store),'Выберите склад');
+   const store=existing?productStore(existing):productStore(r);
+   if(store==='household')r.store=store; else delete r.store;
+   const group=recordProductGroup(s,store,r.category);
+   if(group)r.category=group; else delete r.category;
+  }
   const i=rows.findIndex(x=>x.id===r.id);if(i<0)rows.push(r);else rows[i]=r;
  }else if(type==='attendance'){
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
@@ -315,6 +367,8 @@ export function demo():State{
  });
  s.staff=s.groups.map((g,i)=>({id:'s'+i,name:g.teacher,role:'Воспитатель',phone:'',salary:4500000,status:'Работает',schedule:'08:00–18:00'}));
  s.ledger.push({id:'exp1',type:'expense',amount:1800000,date:m+'-06',method:'Наличные',category:'Продукты',note:'Закупка продуктов (пример)'},{id:'exp2',type:'expense',amount:6500000,date:m+'-03',method:'Перевод',category:'Аренда',note:'Аренда (пример)'});
- s.products=[{id:'p1',name:'Рис',unit:'кг',minimum:5},{id:'p2',name:'Молоко',unit:'л',minimum:10},{id:'p3',name:'Яблоки',unit:'кг',minimum:5}];s.stock=s.products.map((p,i)=>({id:'st'+i,productId:p.id,kind:'in',qty:[18,8,12][i],price:[18000,12000,16000][i],date:d,note:'Пример поступления'}));
+ s.products=[{id:'p1',name:'Рис',unit:'кг',minimum:5,category:'Крупы и мука'},{id:'p2',name:'Молоко',unit:'л',minimum:10,category:'Молочные продукты'},{id:'p3',name:'Яблоки',unit:'кг',minimum:5,category:'Овощи и фрукты'},
+  {id:'h1',name:'Жидкое мыло',unit:'л',minimum:3,store:'household',category:'Моющие средства'},{id:'h2',name:'Средство для мытья посуды',unit:'шт',minimum:4,store:'household',category:'Моющие средства'},{id:'h3',name:'Бумажные полотенца',unit:'упак.',minimum:6,store:'household',category:'Средства гигиены'}];
+ s.stock=s.products.map((p,i)=>({id:'st'+i,productId:p.id,kind:'in',qty:[18,8,12,10,3,12][i],price:[18000,12000,16000,22000,15000,28000][i],date:d,note:'Пример поступления'}));
  s.menus=[{id:'menu1',name:'Меню на сегодня',date:d,breakfast:'Овсяная каша, чай, хлеб',lunch:'Овощной суп, плов, салат',snack:'Яблоко, йогурт',dinner:'Картофельное пюре с котлетой'}];return s;
 }

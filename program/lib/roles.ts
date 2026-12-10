@@ -13,6 +13,7 @@ export const sections = [
   {id:'staff', title:'Сотрудники', detail:'Карточки сотрудников, оклады и выплаты'},
   {id:'food', title:'Питание', detail:'Меню, порции и ограничения по питанию'},
   {id:'stock', title:'Склад продуктов', detail:'Запасы, поступления и списания'},
+  {id:'supplies', title:'Хозяйственный склад', detail:'Хозтовары: запасы, поступления и списания'},
   {id:'reports', title:'Отчёты', detail:'Сводные суммы и посещаемость за месяц'},
 ] as const;
 export type Section = typeof sections[number]['id'];
@@ -59,7 +60,9 @@ export function identify(state:State,person:Principal,ownerEmail:string) {
   if(!member||!staff||!role) return {viewer:noAccess(),owner:false,needsBinding:false};
   return {viewer:roleViewer(role,staff.name,member.staffId,member.groupIds),owner:false,needsBinding:!member.userId,member};
 }
-const entitySections:Record<string,Section>={children:'children',groups:'groups',staff:'staff',menus:'food',products:'stock'};
+const entitySections:Record<string,Section>={children:'children',groups:'groups',staff:'staff',menus:'food'};
+// Each warehouse has its own right: food products belong to 'stock', household goods to 'supplies'.
+export const productSection=(product:Row|undefined):Section=>product?.store==='household'?'supplies':'stock';
 export function ledgerSection(type:string):Section | undefined {
   if(['charge','payment','credit','refund'].includes(type)) return 'finance';
   if(type==='expense') return 'expenses';
@@ -79,7 +82,9 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
   let section:Section|undefined;
   switch(action.type){
     case 'save':
-      section=Object.hasOwn(entitySections,payload.entity)?entitySections[payload.entity]:undefined;
+      // An existing product is judged by the warehouse it already is in, not by what the request claims.
+      if(payload.entity==='products') section=productSection(state.products.find(p=>p.id===payload.row?.id)??payload.row);
+      else section=Object.hasOwn(entitySections,payload.entity)?entitySections[payload.entity]:undefined;
       if(section==='children'&&!mayWrite(viewer,section))return mayAdd(viewer,section)&&!state.children.some(c=>c.id===payload.row?.id);
       break;
     case 'attendance': case 'arrival': return mayAdd(viewer,'attendance');
@@ -87,7 +92,7 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;
     case 'paymentMethod': case 'accrue': section='finance'; break;
     case 'payroll': section='staff'; break;
-    case 'stock': section='stock'; break;
+    case 'stock': section=productSection(state.products.find(p=>p.id===payload.productId)); break;
   }
   return Boolean(section && mayWrite(viewer,section));
 }
