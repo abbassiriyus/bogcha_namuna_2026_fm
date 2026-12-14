@@ -343,5 +343,8 @@
   "Зачислено за": "Qabul qilindi —",
   "все": "barchasi",
   "Перетащите карточку в другую колонку, чтобы изменить этап. Щелчок по карточке — открыть сделку.": "Bosqichni o‘zgartirish uchun kartochkani boshqa ustunga suring. Kartochkani bossangiz — bitim ochiladi.",
-  "Канбан": "Doska"
+  "Канбан": "Doska",
+  "Не ответили — звоним ещё": "Javob bermadi — yana qo‘ng‘iroq qilamiz",
+  "Позвонить и перенести визит": "Qo‘ng‘iroq qilib, tashrifni ko‘chirish",
+  "Перезвонить: не пришли на визит": "Qayta qo‘ng‘iroq: tashrifga kelmadi"
 }

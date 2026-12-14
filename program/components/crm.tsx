@@ -38,6 +38,9 @@ export function SalesDesk({s,viewer,act,busy,focus,toCalls}:Props){
   if(!activeStage(l.stage))return;
   if(stage==='won'){if(write('crmEnroll'))void startEnrollment(l);return}
   if(stage==='booked'){openForm('book',l);return}
+  // «Перезвонить» and «Не пришёл» are reached by what happened: a contact without an answer, a visit nobody came to
+  if(stage==='recall'){if(l.stage==='fresh')openForm('activity',l);return}
+  if(stage==='noshow'){const v=allVisits.find(v=>v.leadId===l.id&&v.status==='planned'&&v.date<=day);if(v)openForm('result',l,{visitId:v.id,result:'missed'});return}
   if(stage==='visited'){const v=allVisits.find(v=>v.leadId===l.id&&v.status==='planned');if(v)openForm('result',l,{visitId:v.id,result:'came'});else openForm('book',l);return}
   if(stage==='contact'&&!l.firstContact){openForm('activity',l);return}
   if(stage!=='fresh')openForm('stage',l,{stage});

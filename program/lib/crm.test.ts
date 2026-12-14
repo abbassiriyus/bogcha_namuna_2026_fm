@@ -33,10 +33,19 @@ test('one child per lead, siblings, normalization, audited merge and source chan
  assert(f.s.crm!.events.some(e=>e.leadId===id&&e.label==='Сообщение'));
  const m=f.lead('Managed',{owner:'manager'});assert.throws(()=>f.act('crm.edit',{...f.s.crm!.leads.find(l=>l.id===m),leadId:m,source:'Сайт'},manager),/причину/);
 });
-test('work calendar starts at opening, weekends and holidays roll over, no answer remains new',()=>{
+test('work calendar starts at opening, weekends and holidays roll over, no answer waits in «Перезвонить»',()=>{
  const schedule=defaultSchedule();assert.equal(workDue('2026-12-04T18:10',schedule),'2026-12-07T09:15');schedule.holidays=['2026-12-07'];assert.equal(workDue('2026-12-04T17:55',schedule),'2026-12-08T09:10');
  const f=fixture(),id=f.lead();f.s=mutateCrm(f.s,admin,{type:'crm.activity',id:'contact-no-answer',payload:{leadId:id,kind:'Звонок',result:'Нет ответа'}},'owner','2026-12-04T14:30');
- assert.equal(f.s.crm!.leads[0].stage,'fresh');assert.equal(f.s.crm!.leads[0].firstContact,undefined);assert.equal(f.s.crm!.tasks.filter(t=>!t.done).length,1);assert.throws(()=>f.act('crm.stage',{leadId:id,stage:'lost',reason:'Нет ответа после попыток'}),/три попытки/);
+ assert.equal(f.s.crm!.leads[0].stage,'recall');assert.equal(f.s.crm!.leads[0].firstContact,undefined);assert.equal(f.s.crm!.tasks.filter(t=>!t.done).length,1);assert.throws(()=>f.act('crm.stage',{leadId:id,stage:'lost',reason:'Нет ответа после попыток'}),/три попытки/);
+});
+test('a talk brings a deal on from «Перезвонить»; a visit nobody came to waits in «Не пришёл» until a new day is set',()=>{
+ const f=fixture(),id=f.lead(),stage=()=>f.s.crm!.leads[0].stage;
+ f.s=mutateCrm(f.s,admin,{type:'crm.activity',id:'recall-one',payload:{leadId:id,kind:'Звонок',result:'Нет ответа'}},'owner',now);assert.equal(stage(),'recall');
+ f.s=mutateCrm(f.s,admin,{type:'crm.activity',id:'recall-two',payload:{leadId:id,kind:'Звонок',result:'Связались'}},'owner',now);assert.equal(stage(),'contact');
+ const v=f.book(id);assert.equal(stage(),'booked');
+ f.act('crm.result',{visitId:v,status:'missed'});assert.equal(stage(),'noshow');assert.ok(f.s.crm!.tasks.some(t=>!t.done&&t.label==='Перезвонить: не пришли на визит'));
+ const again=f.book(id,{time:'15:00'});assert.equal(stage(),'booked');
+ f.act('crm.result',{visitId:again,status:'cancelled'});assert.equal(stage(),'contact');
 });
 test('rescheduling, no-show and tours have no attendance or money, cancelled appointments keep history',()=>{
  const f=fixture(),id=f.lead(),a=f.book(id);const b=f.book(id,{visitId:a,reason:'Parent requested',time:'14:00'});

@@ -11,7 +11,7 @@ import {callText} from '../lib/calls-text';
 
 export type Ctx={s:State;c:Crm;now:string;me:string;admin:boolean;owned:Lead[];tasks:Task[];visits:Visit[];people:Person[];busy:boolean;
  name:(id:string)=>string;gn:(id:string)=>string;stamp:(v:string)=>string;open:(id:string)=>void;canEdit:(l:Lead)=>boolean};
-export const stageHint:Record<Stage,string>={fresh:'Звонок / Instagram / сайт',contact:'Ждём решения',booked:'Экскурсия или пробный день',visited:'Ждём решения семьи',paper:'Договор и документы',won:'Ребёнок в группе',wait:'Нет места в группе',lost:'Причина указана'};
+export const stageHint:Record<Stage,string>={fresh:'Звонок / Instagram / сайт',recall:'Не ответили — звоним ещё',contact:'Ждём решения',booked:'Экскурсия или пробный день',noshow:'Позвонить и перенести визит',visited:'Ждём решения семьи',paper:'Договор и документы',won:'Ребёнок в группе',wait:'Нет места в группе',lost:'Причина указана'};
 /** the parent's name; a telephone number written into the name field is not a name */
 export const parentOf=(l:Lead)=>/^[+\d\s()-]{7,}$/.test(l.parent)?'':l.parent;
 const initials=(t:string)=>t.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()??'').join('');

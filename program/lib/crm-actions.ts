@@ -136,7 +136,11 @@ export function mutateCrm(input:State,viewer:Viewer,action:Row,actor:string,now=
   if(activeStage(l.stage)){
    if(status==='came'){stage(l,'visited');task(l,'Узнать решение после визита',afterWorkdays(now,c.schedule))}
    else if(status==='planned'){stage(l,'booked');task(l,'Подтвердить визит',visit.date+'T'+visit.time,visit.id)}
-   else {if(!c.visits.some(v=>v.leadId===l.id&&v.status==='planned')&&['booked','visited'].includes(l.stage))stage(l,'contact');task(l,'Связаться с родителем',workDue(now,c.schedule))}
+   else {
+    // nobody came: the deal waits in «Не пришёл» for a call and a new day; a cancelled visit goes back to «На связи»
+    if(!c.visits.some(v=>v.leadId===l.id&&v.status==='planned')&&['booked','visited','noshow'].includes(l.stage))stage(l,status==='missed'?'noshow':'contact');
+    task(l,status==='missed'?'Перезвонить: не пришли на визит':'Связаться с родителем',workDue(now,c.schedule));
+   }
   }return audit();
  }
  if(op==='crm.enroll'&&l.stage==='won')return s;
@@ -147,7 +151,7 @@ export function mutateCrm(input:State,viewer:Viewer,action:Row,actor:string,now=
   const result=text(p.result);must(['Связались','Нет ответа','Записано'].includes(result),'Выберите результат контакта');
   if(kind==='Заметка')must(note,'Укажите комментарий');
   event(l,kind,[result,note].filter(Boolean).join(' · '));
-  if(kind!=='Заметка'&&result!=='Записано'){l.firstAttempt??=now;if(result==='Связались'){l.firstContact??=now;if(l.stage==='fresh')stage(l,'contact')}}
+  if(kind!=='Заметка'&&result!=='Записано'){l.firstAttempt??=now;if(result==='Связались'){l.firstContact??=now;if(l.stage==='fresh'||l.stage==='recall')stage(l,'contact')}else if(result==='Нет ответа'&&l.stage==='fresh')stage(l,'recall')}
   const missed=result==='Нет ответа';
   const attempts=missedDays(l);
   task(l,text(p.next)||(missed?(attempts>=3?'Принять решение по заявке':'Повторить звонок'):'Связаться с родителем'),p.due||afterWorkdays(now,c.schedule));return audit();
@@ -173,7 +177,7 @@ export function mutateCrm(input:State,viewer:Viewer,action:Row,actor:string,now=
   setNext(l,to,text(p.note));return audit();
  }
  if(op==='crm.book'){
-  if(!l.firstContact){l.firstAttempt??=now;l.firstContact=now;event(l,'Связались');if(l.stage==='fresh')stage(l,'contact')}
+  if(!l.firstContact){l.firstAttempt??=now;l.firstContact=now;event(l,'Связались');if(l.stage==='fresh'||l.stage==='recall')stage(l,'contact')}
   if(!l.name)l.name=text(p.name);if(!l.age&&!l.birth)l.age=text(p.age,20);if(!l.phone)l.phone=normalizePhone(text(p.phone));
   must(l.name&&(l.age||l.birth)&&validPhone(l.phone),'Для визита укажите имя, возраст и телефон');
   must(p.kind in visitKinds&&['tour','trial'].includes(p.kind)&&permittedGroup(s,p.groupId)&&validDay(p.date)&&validTime(p.time),'Укажите группу, дату и время визита');

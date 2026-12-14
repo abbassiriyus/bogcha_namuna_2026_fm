@@ -92,3 +92,11 @@ test('a missed call told late does not undo what a later talk set',()=>{
  assert.equal(nextTask(fresh.crm!,l.id)!.label,'Перезвонить: пропущенный звонок');
  assert.equal(fresh.crm!.events.find(e=>e.callId==='onpbx:missed-1')!.note,'');
 });
+test('our call nobody answered puts a new deal into «Перезвонить»; the talk that follows brings it on',()=>{
+ const missed=applyCall(base(),call({id:'onpbx:m1',status:'missed',talk:0}),now),id=missed.state.crm!.leads[0].id;
+ assert.equal(missed.state.crm!.leads[0].stage,'fresh');
+ const tried=applyCall(missed.state,call({id:'onpbx:o1',dir:'out',status:'noanswer',talk:0,at:'2026-12-15T10:05'}),'2026-12-15T10:06');
+ assert.equal(tried.state.crm!.leads.find(l=>l.id===id)!.stage,'recall');
+ const talked=applyCall(tried.state,call({id:'onpbx:o2',dir:'out',at:'2026-12-15T11:00'}),'2026-12-15T11:02');
+ assert.equal(talked.state.crm!.leads.find(l=>l.id===id)!.stage,'contact');
+});

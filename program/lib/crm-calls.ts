@@ -57,7 +57,7 @@ export function applyCall(input:State,f:CallFact,now=localNow()):{state:State;li
  if(f.status==='answered'){
   event(l,'Звонок','Связались · '+way+' · '+callLength(f.talk),{callId:f.id});
   l.firstAttempt??=at;l.firstContact??=at;
-  if(l.stage==='fresh')stage(l,'contact');
+  if(l.stage==='fresh'||l.stage==='recall')stage(l,'contact');
   if(activeStage(l.stage))task(l,'Записать итог звонка',workDue(at,c.schedule));
  }else if(f.dir==='in'){
   // a missed call told late (the station was read later): the line says when it really was, and if the family has been
@@ -67,6 +67,7 @@ export function applyCall(input:State,f:CallFact,now=localNow()):{state:State;li
   if(activeStage(l.stage)&&!since)task(l,'Перезвонить: пропущенный звонок',workDue(at,c.schedule));
  }else{
   event(l,'Звонок','Нет ответа · '+way,{callId:f.id});l.firstAttempt??=at;
+  if(l.stage==='fresh')stage(l,'recall');
   const days=new Set(c.events.filter(e=>e.leadId===l!.id&&e.label==='Звонок'&&e.note.split(' · ')[0]==='Нет ответа').map(e=>e.at.slice(0,10))).size;
   if(activeStage(l.stage))task(l,days>=3?'Принять решение по заявке':'Повторить звонок',afterWorkdays(at,c.schedule));
  }

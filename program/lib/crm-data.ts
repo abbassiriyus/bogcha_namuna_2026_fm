@@ -2,7 +2,7 @@ import type {Row, State} from './model';
 import type {Viewer} from './roles';
 
 export const ownerKey = '@owner';
-export const stageNames = {fresh:'Новая заявка',contact:'На связи',booked:'Визит назначен',visited:'Визит состоялся',paper:'Оформление',won:'Зачислен',wait:'Лист ожидания',lost:'Закрыта без зачисления'} as const;
+export const stageNames = {fresh:'Новая заявка',recall:'Перезвонить',contact:'На связи',booked:'Визит назначен',noshow:'Не пришёл',visited:'Визит состоялся',paper:'Оформление',won:'Зачислен',wait:'Лист ожидания',lost:'Закрыта без зачисления'} as const;
 export type Stage = keyof typeof stageNames;
 export const stages = Object.keys(stageNames) as Stage[];
 export const activeStage = (stage:Stage) => stage !== 'won' && stage !== 'lost';
