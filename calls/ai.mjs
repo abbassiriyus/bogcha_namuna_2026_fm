@@ -10,7 +10,7 @@ export const waitable = (r) => !r.ok && (r.status === 402 || r.status === 429 ||
 const VOICE = 'OHANG:';
 export const MIME = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', amr: 'audio/amr' };
 
-function geminiPost(key, model, body, timeoutMs) {
+export function geminiPost(key, model, body, timeoutMs) {
   return new Promise((resolve) => {
     // node's own https: a long recording may be heard for many minutes, and fetch gives up after five without an answer
     const req = https.request({ hostname: 'generativelanguage.googleapis.com', path: `/v1beta/models/${encodeURIComponent(model)}:generateContent`, method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => {

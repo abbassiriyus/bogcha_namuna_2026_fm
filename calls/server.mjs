@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openStore, localStamp, dayStart, phoneOf } from './store.mjs';
+import { advise, speak, ADVISE_MODEL, SPEAK_MODEL } from './advisor.mjs';
 import { pbxOf, onlinePbx, clicalls, ours, PBX_KINDS } from './pbx.mjs';
 import { gemHear, gemCheck, claudeJson, claudeCheck, graderSystem, parseReview, tokensCost, waitable, MIME, GRADE_MODELS, CRITERIA, TYPES, RESULTS, OBJECTIONS, SOURCES, TOPICS } from './ai.mjs';
 import { callStats } from './stats.mjs';
@@ -167,6 +168,7 @@ function listCalls(q, only) {
 }
 // The web phone: an employee talks from the browser through his own extension of the station (onlinePBX WebRTC).
 // The extension is the one written for him in «Внутренние номера» (by his login or his name).
+let factsText = '', factsAt = 0; // the kindergarten's numbers for the AI adviser, refreshed once a minute
 let phoneSt = { k: '', st: null };
 const online = new Map(); // login -> { name, ext, state, at }: who has the web phone on right now
 function phoneStation(s) {
@@ -338,6 +340,33 @@ http.createServer(async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (!a.admin) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+    if (!get && p === 'advisor/say') {
+      // the adviser's answer said aloud (asked apart, so the written answer is on the screen at once)
+      const b = await json(), key = store.keys().gemini, text = String(b.text ?? '').trim();
+      if (!key || !text) return send(res, 400, { error: 'Нечего озвучить' });
+      const v = await speak(key, text, b.lang === 'ru' ? 'ru' : 'uz');
+      if (!v.ok) return send(res, 502, { error: v.error });
+      store.spend(SPEAK_MODEL, v.tin, v.tout, tokensCost(SPEAK_MODEL, v.tin, v.tout));
+      return send(res, 200, { audio: v.wav });
+    }
+    if (!get && p === 'advisor') {
+      // the head talks to the AI adviser: a written question, or a voice message (wav, base64) with a spoken answer
+      const b = JSON.parse((await readBody(req, 4_500_000)).toString('utf8') || '{}'), key = store.keys().gemini;
+      if (!key) return send(res, 400, { error: 'Не указан ключ Gemini (Аудио-аналитика → Настройки)' });
+      const turns = (Array.isArray(b.turns) ? b.turns : []).filter((t) => t && typeof t.text === 'string' && t.text.trim()).slice(-16);
+      const audio = typeof b.audio === 'string' && b.audio.length > 2000 ? b.audio : '';
+      if (!audio && turns.at(-1)?.role !== 'user') return send(res, 400, { error: 'Напишите вопрос' });
+      if (Date.now() - factsAt > 60_000) {
+        const r = await fetch(APP + '/api/calls-hook?facts=1', { headers: { 'x-namuna-calls': SECRET }, signal: AbortSignal.timeout(30_000) });
+        if (!r.ok) return send(res, 502, { error: 'Не удалось собрать сводку сада' });
+        factsText = String((await r.json()).text ?? ''); factsAt = Date.now();
+      }
+      const lang = b.lang === 'ru' ? 'ru' : 'uz', voice = b.voice === true;
+      const r = await advise(key, { lang, facts: factsText, turns, audio, mime: 'audio/wav', voice });
+      if (!r.ok) return send(res, r.status === 400 ? 400 : 502, { error: r.error });
+      store.spend(ADVISE_MODEL, r.tin, r.tout, tokensCost(ADVISE_MODEL, r.tin, r.tout));
+      return send(res, 200, { heard: r.heard, answer: r.answer });
+    }
     if (get && p === 'settings') return send(res, 200, publicSettings());
     if (!get && p === 'settings') { await saveSettings(await json()); return send(res, 200, publicSettings()); }
     if (!get && p === 'redo') {
