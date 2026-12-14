@@ -91,3 +91,21 @@
 .desk-tile.violet{--dc:#6d4fd6}.desk-tile.red{--dc:#d0312d}.desk-tile.green{--dc:#16a34a}.desk-tile.amber{--dc:#d97706}.desk-tile.blue{--dc:#2563eb}.desk-tile.gray{--dc:#6b7280}
 .desk-tile:hover{box-shadow:0 6px 18px #17275416}
 @media (max-width:700px){.fb-head .crm-search,.fb-head .crm-search.wide{width:100%}.fb-stats{gap:6px 14px}.fb-stats .right{margin-left:0;justify-items:start;text-align:left}.desk-tile strong{font-size:36px}.desk-tile{padding:14px;min-height:0}}
+
+/* the bell of the top bar: a small window under it, as in the clinic's system */
+.bellbox{position:relative;display:flex}
+.bellcount.hot{background:#d92d20}
+.bellmenu{position:absolute;top:calc(100% + 8px);right:-6px;z-index:80;width:350px;max-width:calc(100vw - 20px);max-height:min(72vh,580px);overflow-y:auto;overflow-x:hidden;background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 18px 50px #101b4530;text-align:left}
+.bellhead{display:flex;align-items:center;gap:6px;margin:0;padding:7px 9px 6px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#7a859c}
+.bellrow{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;border:0;background:transparent;border-radius:10px;padding:7px 9px;text-align:left;min-height:0}
+.bellrow:hover{background:#f1f3f9}
+.bellico{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;flex:none;background:#eef1f7;color:#44506b}
+.bellrow.red .bellico{background:#fde8e6;color:#b42318}.bellrow.amber .bellico{background:#fff3df;color:#a85f00}.bellrow.blue .bellico{background:#e4edfd;color:#1d5fd0}.bellrow.cake .bellico{background:#fdebf3;color:#b4387a}
+.belltext{display:grid;gap:1px;flex:1;min-width:0}.belltext strong{font-size:14px;font-weight:650;color:var(--brand-navy);overflow-wrap:anywhere}.belltext small{font-size:12.5px;color:#6b7690;font-weight:400;overflow-wrap:anywhere}
+.bellrow>b{flex:none;min-width:26px;text-align:center;border-radius:999px;padding:2px 8px;font-size:13px;font-weight:750;background:#eef1f7;color:#1f2a44}
+.bellrow.red>b{background:#d92d20;color:#fff}.bellrow.amber>b{background:#fff3df;color:#a85f00}.bellrow.blue>b{background:#e4edfd;color:#1d5fd0}
+.bellrow.today{background:#fdf1f6}.bellrow.today .bellico{background:#b4387a;color:#fff}
+.bellempty{display:grid;justify-items:center;gap:6px;margin:0;padding:22px 12px;color:#6b7690;font-size:14px;text-align:center}.bellempty svg{color:#16a34a}
+@media (max-width:560px){.bellmenu{position:fixed;top:66px;right:10px;left:10px;width:auto;max-width:none}}
+
+.app.startmode .crumb>svg{display:none}

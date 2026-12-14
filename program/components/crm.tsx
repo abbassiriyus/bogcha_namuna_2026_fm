@@ -11,11 +11,11 @@ import {CallCard,ScoreMark} from './calls';
 import {callText} from '../lib/calls-text';
 import {Contacts,CrmMenu,DealBoard,Desk,Events,Head,Seg,Staff,TaskBoard,leadFacts,type Ctx} from './crm-views';
 type Tab='desk'|'board'|'tasks'|'contacts'|'calendar'|'report'|'staff'|'events';
-type Props={s:State;viewer:Viewer;act:SalesAction;busy:boolean;/** a lead to show at once (opened from a call) */focus?:string;/** opens the calls of the audio analytics section, when the viewer may see it */toCalls?:()=>void};
-export function SalesDesk({s,viewer,act,busy,focus,toCalls}:Props){
+type Props={s:State;viewer:Viewer;act:SalesAction;busy:boolean;/** a lead to show at once (opened from a call) */focus?:string;/** opens the calls of the audio analytics section, when the viewer may see it */toCalls?:()=>void;/** the section to open first (the bell leads to «Задачи») */section?:string};
+export function SalesDesk({s,viewer,act,busy,focus,toCalls,section}:Props){
  const {tr,locale,money,language}=useInterface(),c=s.crm??blankCrm(),admin=viewer.kind==='admin',read=(k:string)=>mayRead(viewer,k),write=(k:string)=>mayWrite(viewer,k);
  const sales=read('crm')||read('crmEnroll'),calendar=sales||read('crmVisits'),analysis=read('crmReports');
- const [tab,tabSet]=useState<Tab>(sales?'board':calendar?'calendar':'report'),[mode,setMode]=useState<'board'|'list'>('board'),[form,setForm]=useState<SalesFormSpec|null>(null),[detail,setDetail]=useState(focus??''),[call,setCall]=useState('');
+ const [tab,tabSet]=useState<Tab>((section as Tab)||(sales?'board':calendar?'calendar':'report')),[mode,setMode]=useState<'board'|'list'>('board'),[form,setForm]=useState<SalesFormSpec|null>(null),[detail,setDetail]=useState(focus??''),[call,setCall]=useState('');
  const [q,setQ]=useState(''),[source,setSource]=useState(''),[group,setGroup]=useState(''),[owner,setOwner]=useState(''),[mine,setMine]=useState(false),[noTask,setNoTask]=useState(false),[overdue,setOverdue]=useState(false);
  const [now,setNow]=useState(localNow),day=now.slice(0,10),[date,setDate]=useState(day);
  useEffect(()=>{const t=setInterval(()=>setNow(localNow()),30000);return()=>clearInterval(t)},[]);
