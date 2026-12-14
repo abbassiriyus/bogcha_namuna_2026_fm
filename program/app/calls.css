@@ -1,6 +1,9 @@
 /* the start screen with the three parts of the program */
-.app.startmode .sidebar{display:none}.app.startmode main{margin-left:0}.app.startmode .mobiletoggle{display:none}
-.startscreen{max-width:1040px;margin:0 auto;padding:26px 8px 60px;text-align:center}
+.app.startmode .sidebar,.app.solo .sidebar{display:none}.app.startmode main,.app.solo main{margin-left:0}
+.app.solo .content{max-width:1840px}.app.startmode .mobiletoggle,.app.solo .mobiletoggle{display:none}
+.app.solo .headerlogo{display:block}
+.modulesback{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px dashed #c9d2ea;border-radius:10px;background:#f7f9fd;color:var(--brand-navy);font-weight:650;font-size:13px;white-space:nowrap}
+.startscreen{max-width:1040px;margin:0 auto;padding:26px 8px 40px;text-align:center;min-height:calc(100vh - 250px);display:flex;flex-direction:column;justify-content:center}
 .startscreen>img{width:200px;height:auto;margin:6px auto 14px;display:block}
 .startscreen h1{font-size:28px;margin:0 0 6px;color:var(--brand-navy)}.startscreen>p{color:var(--text-3,#6b7690);margin:0 0 28px;font-size:14px}
 .startcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
@@ -24,7 +27,7 @@
 .call-panel h3,.call-card h3{font-size:15px;margin:0 0 12px;color:var(--brand-navy)}
 .call-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--text-2,#4f5b78);margin:-4px 0 6px}
 .call-legend i,.call-tip i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
-.call-chart{position:relative;overflow-x:auto}.call-chart svg{width:100%;height:auto;display:block;max-width:1100px}
+.call-chart{position:relative;overflow:hidden}.call-chart svg{display:block}
 .call-tip{position:absolute;top:4px;transform:translateX(-50%);background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #131f5820;padding:8px 10px;font-size:12px;display:grid;gap:3px;pointer-events:none;white-space:nowrap;color:var(--brand-navy)}
 .call-bars,.call-criteria{display:grid;gap:9px}
 .call-bars>div,.call-criteria>div{display:grid;grid-template-columns:minmax(110px,38%) 1fr 34px;gap:10px;align-items:center;font-size:13px;color:var(--text-2,#4f5b78)}
@@ -33,11 +36,11 @@
 .call-criteria b{display:block;height:100%;border-radius:0 4px 4px 0;background:#9aa3b8}.call-criteria b.good{background:#0a8f4c}.call-criteria b.mid{background:#d99a00}.call-criteria b.low{background:#d2452f}
 .call-bars em,.call-criteria em{font-style:normal;font-weight:700;text-align:right;color:var(--brand-navy)}
 .call-criteria small{grid-column:1/-1;color:var(--text-3,#6b7690);font-size:12px;margin-top:-4px}
-.call-heat{border-collapse:separate;border-spacing:3px;width:100%;font-size:12px}.call-heat th{font-weight:600;color:var(--text-3,#6b7690);padding:2px 4px;text-align:center}
-.call-heat td{height:26px;min-width:26px;text-align:center;border-radius:5px;background:#f3f5fa;color:var(--brand-navy)}
-.call-table{width:100%}.call-table tbody tr{cursor:pointer}.call-table tbody tr:hover{background:#f4f7fc}.call-table.plain tbody tr{cursor:default}
+.call-heat{border-collapse:separate;border-spacing:3px;width:100%;font-size:12px;table-layout:fixed}.call-heat th{font-weight:600;color:var(--text-3,#6b7690);padding:2px 0;text-align:center;position:static!important;box-shadow:none!important;background:transparent!important}.call-heat th:first-child{width:30px}
+.call-heat td{height:26px;padding:0;text-align:center;border-radius:5px;background:#f3f5fa;color:var(--brand-navy);overflow:hidden}
+.call-table{width:100%}.call-table td{white-space:normal;vertical-align:top}.call-table td:nth-child(1),.call-table td:nth-child(5),.call-table.plain td{white-space:nowrap}.call-table th{white-space:nowrap}.call-table tbody tr{cursor:pointer}.call-table tbody tr:hover{background:#f4f7fc}.call-table.plain tbody tr{cursor:default}
 .call-table td small{display:block;color:var(--text-3,#6b7690);font-size:12px}.call-table tr.fresh td:first-child{font-weight:700}
-.call-sum{max-width:420px;font-size:13px;color:var(--text-2,#4f5b78)}
+.call-sum{font-size:13px;color:var(--text-2,#4f5b78);min-width:200px}.call-sum>div{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.45}
 .call-way{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .call-new{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:2px 7px;border-radius:999px;background:#e2f6fa;color:#00607a;font-size:11px;font-weight:700}
 .call-score{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-weight:750;font-size:13px}
@@ -57,7 +60,36 @@
 .call-talk{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;font-size:13px;line-height:1.5;background:#fafbfe}
 .call-talk p{margin:0}.call-talk b{display:inline-block;min-width:84px;font-size:12px;color:var(--text-3,#6b7690)}.call-talk p.op b{color:#5a3fd0}.call-talk p.pt b{color:#007b9b}
 .call-settings .crm-check{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.4}.call-settings .crm-check input{flex:none;width:17px;height:17px;margin:2px 0 0}.call-settings .crm-dialog-actions{margin-top:14px}
-.call-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.call-settings{column-count:2;column-gap:14px}.call-settings>article{break-inside:avoid;page-break-inside:avoid;margin:0 0 14px;display:inline-block;width:100%}
 .call-state{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}.call-state.on{background:#e1f5e8;color:#086a39}.call-state.off{background:#fde5df;color:#a1281a}
 .crm-call-link{margin:2px 0 0!important;font-size:13px!important;font-weight:650;display:inline-flex;align-items:center;gap:6px}
-@media (max-width:900px){.call-panels,.call-grid,.call-settings{grid-template-columns:1fr}.call-card{padding:0 14px 16px}}
+.call-criteria.two{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px}
+/* the sections of a module wrap instead of scrolling sideways */
+.crm-tabs{flex-wrap:wrap;overflow-x:visible}
+/* the stages of the CRM stand in rows that fit the screen: no sideways scroll */
+.crm-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;align-items:start;scroll-snap-type:none}
+.crm-board .crm-column{flex:none;min-width:0}.crm-board .crm-column header{min-width:0}.crm-board .crm-column h3{min-width:0;overflow-wrap:anywhere}.crm-board .crm-column header small{flex:none}
+.crm-board .crm-card{min-width:0;overflow-wrap:anywhere}.crm-board .crm-card *{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media (min-width:1680px){.crm-board{grid-template-columns:repeat(8,minmax(0,1fr))}.crm-board .crm-column h3{font-size:13px}}
+@media (max-width:900px){.crm-board{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-board .crm-column{min-height:0}}
+@media (max-width:430px){.crm-board{grid-template-columns:1fr}}
+/* narrow screens: a call is a card, not a table row */
+@media (max-width:1000px){
+ .calls-page .tablewrap{overflow:visible}
+ .call-table,.call-table tbody{display:block}.call-table thead{display:none}
+ .call-table tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:8px;background:#fff}
+ .call-table td{display:block;border:0!important;padding:0!important;min-width:0;white-space:normal!important}
+ .call-table td:nth-child(1){grid-column:2;grid-row:1;text-align:right;color:var(--text-3,#6b7690);font-size:12px}.call-table td:nth-child(2){grid-column:1;grid-row:1}
+ .call-table td:nth-child(3){grid-column:1;grid-row:2}.call-table td:nth-child(4){grid-column:2;grid-row:2;text-align:right;font-size:13px}
+ .call-table td:nth-child(6){grid-column:1;grid-row:3}.call-table td:nth-child(5){grid-column:2;grid-row:3;text-align:right;font-size:13px}
+ .call-table td:nth-child(7){grid-column:1/-1}.call-sum{min-width:0}
+ .call-table.plain tr{grid-template-columns:1fr}.call-table.plain td{grid-column:1!important;grid-row:auto!important;text-align:left!important;display:flex;justify-content:space-between;gap:12px;font-size:13px}
+ .call-table.plain td[data-label]::before{content:attr(data-label);color:var(--text-3,#6b7690)}
+}
+@media (max-width:900px){.call-panels,.call-grid{grid-template-columns:1fr}.call-settings{column-count:1}.call-card{padding:0 14px 16px}.call-criteria.two{grid-template-columns:1fr}.call-head{gap:6px 10px}}
+@media (max-width:560px){.call-heat{font-size:10px;border-spacing:2px}.call-heat td{height:22px}.call-heat th:first-child{width:22px}.call-bars>div,.call-criteria>div{grid-template-columns:minmax(90px,42%) 1fr 30px}.modulesback{padding:6px 8px;font-size:12px}}
+/* the CRM report tables fit a narrow screen: headings wrap, nothing scrolls sideways */
+.crm-list .tablewrap th,.crm-list .tablewrap td{white-space:normal}
+@media (max-width:900px){.crm-list .tablewrap{overflow:visible}.crm-list .tablewrap table{table-layout:fixed;width:100%}.crm-list .tablewrap th,.crm-list .tablewrap td{padding:7px 4px;font-size:12px;overflow-wrap:anywhere;hyphens:auto}.crm-list .tablewrap th{font-size:10px;letter-spacing:0;vertical-align:bottom}.crm-list .tablewrap th:first-child,.crm-list .tablewrap td:first-child{width:30%}}
+@media (max-width:700px){.modulesback span{display:none}.modulesback{padding:7px 9px}.app.solo .crumb>svg{display:none}}
+@media (max-width:430px){.app.solo .topbar{padding:0 10px}.app.solo .topactions{gap:6px}.app.solo .crumb{gap:6px;min-width:0}.app.solo .crumb strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}}

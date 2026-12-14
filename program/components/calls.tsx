@@ -8,6 +8,7 @@ import type {Row,State} from '../lib/model';
 import {mayRead,type Viewer} from '../lib/roles';
 import {directory,ownerKey,shiftDay} from '../lib/crm-data';
 import {SalesDialog} from './crm-forms';
+import callsUzbek from '../lib/calls-uz.json';
 
 type Tab='overview'|'calls'|'missed'|'complaints'|'settings';
 const tabs=[['overview','Обзор',AudioLines],['calls','Звонки',PhoneIncoming],['missed','Пропущенные',PhoneMissed],['complaints','Жалобы',TriangleAlert],['settings','Настройки',Settings2]] as const;
@@ -30,6 +31,13 @@ function useLoad(path:string|null){
 }
 const length=(sec:number)=>sec>=3600?Math.floor(sec/3600)+':'+String(Math.floor(sec%3600/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0'):Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
 const dayText=(stamp:string)=>stamp.slice(8,10)+'.'+stamp.slice(5,7)+' '+stamp.slice(11,16);
+// one name for one thing: the review may write «Transport» where another wrote «Транспорт»
+const RU_OF=new Map(Object.entries(callsUzbek as Record<string,string>).map(([ru,uz])=>[uz.toLowerCase(),ru]));
+function sameNames(list:Row[]){
+ const m=new Map<string,Row>();
+ for(const x of list){const name=RU_OF.get(String(x.name).toLowerCase().replace(/[ʻ‘’`]/g,"'"))??x.name,k=name.toLowerCase(),y=m.get(k);if(y){y.n+=x.n;y.quotes=[...y.quotes,...(x.quotes??[])].slice(0,3)}else m.set(k,{...x,name,quotes:[...(x.quotes??[])]})}
+ return [...m.values()].sort((a,b)=>b.n-a.n);
+}
 const scoreTone=(n:number)=>n>=75?'good':n>=50?'mid':'low';
 export const ScoreMark=({score}:{score:number|null|undefined})=>typeof score==='number'?<span className={'call-score '+scoreTone(score)}><Star size={12}/>{score}</span>:null;
 
@@ -81,18 +89,25 @@ function Bars({title,rows,total}:{title:string;rows:Row[];total?:number}){
  const {tr}=useInterface(),max=Math.max(1,...rows.map(r=>r.n)),sum=total??rows.reduce((a,r)=>a+r.n,0);
  return <article className="call-panel"><h3>{tr(title)}</h3>{rows.length?<div className="call-bars">{rows.map(r=><div key={r.key??r.name} title={tr(r.name)+': '+r.n+(sum?' ('+Math.round(r.n*100/sum)+'%)':'')}><span>{tr(r.name)}</span><i><b style={{width:Math.max(2,r.n*100/max)+'%'}}/></i><em>{r.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article>;
 }
+// the width of a box on the screen, followed when the window changes
+function useWidth(){
+ const ref=useRef<HTMLDivElement>(null),[w,setW]=useState(0);
+ useEffect(()=>{const read=()=>{if(ref.current)setW(ref.current.clientWidth)};read();window.addEventListener('resize',read);return()=>window.removeEventListener('resize',read)},[]);
+ return [ref,w] as const;
+}
 function Days({days}:{days:Row[]}){
- const {tr}=useInterface(),[tip,setTip]=useState<Row|null>(null);
- const W=Math.max(900,days.length*26+40),H=190,base=H-24,max=Math.max(1,...days.map(d=>d.in+d.missed+d.out)),slot=(W-40)/Math.max(1,days.length),bw=Math.min(22,slot-4);
+ const {tr}=useInterface(),[tip,setTip]=useState<Row|null>(null),[box,width]=useWidth();
+ // drawn at the real width of its box: nothing is scaled and nothing scrolls sideways
+ const W=Math.max(260,width||900),H=190,base=H-24,max=Math.max(1,...days.map(d=>d.in+d.missed+d.out)),slot=(W-40)/Math.max(1,days.length),bw=Math.max(3,Math.min(22,slot-3)),step=Math.max(1,Math.ceil(36/slot));
  const series=[['in','Входящие',C.in],['missed','Пропущенные',C.missed],['out','Исходящие',C.out]] as const;
  return <article className="call-panel wide"><h3>{tr('Звонки по дням')}</h3><div className="call-legend">{series.map(([k,label,color])=><span key={k}><i style={{background:color}}/>{tr(label)}</span>)}</div>
-  {days.length?<div className="call-chart" onMouseLeave={()=>setTip(null)}><svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Звонки по дням')} style={{minWidth:Math.min(W,640)}}>
+  {days.length?<div className="call-chart" ref={box} onMouseLeave={()=>setTip(null)}><svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={tr('Звонки по дням')}>
    {[0.5,1].map(f=><g key={f}><line x1="34" x2={W} y1={base-f*(base-12)} y2={base-f*(base-12)} stroke="#e7eaf3"/><text x="28" y={base-f*(base-12)+4} textAnchor="end" fontSize="10" fill="#75809b">{Math.round(max*f)}</text></g>)}
    <line x1="34" x2={W} y1={base} y2={base} stroke="#cfd5e3"/>
    {days.map((d,i)=>{const x=38+i*slot+(slot-bw)/2;let y=base;return <g key={d.day} onMouseEnter={()=>setTip({...d,x:(x+bw/2)/W})}>
     <rect x={38+i*slot} y="0" width={slot} height={H} fill="transparent"/>
-    {series.map(([k,,color])=>{const h=d[k]*(base-12)/max;if(!h)return null;y-=h;return <rect key={k} x={x} y={y+(y+h<base?1:0)} width={bw} height={Math.max(1,h-(y+h<base?2:1))} rx="3" fill={color}/>})}
-    {(days.length<=16||i%Math.ceil(days.length/16)===0)&&<text x={x+bw/2} y={H-8} textAnchor="middle" fontSize="10" fill="#75809b">{d.day.slice(8)}.{d.day.slice(5,7)}</text>}</g>})}
+    {series.map(([k,,color])=>{const h=d[k]*(base-12)/max;if(!h)return null;y-=h;return <rect key={k} x={x} y={y+(y+h<base?1:0)} width={bw} height={Math.max(1,h-(y+h<base?2:1))} rx={bw>8?3:1} fill={color}/>})}
+    {i%step===0&&<text x={x+bw/2} y={H-8} textAnchor="middle" fontSize="10" fill="#75809b">{d.day.slice(8)}.{d.day.slice(5,7)}</text>}</g>})}
   </svg>{tip&&<div className="call-tip" style={{left:Math.min(84,Math.max(4,tip.x*100))+'%'}}><b>{tip.day.split('-').reverse().join('.')}</b>{series.map(([k,label,color])=><span key={k}><i style={{background:color}}/>{tr(label)}: {tip[k]}</span>)}</div>}</div>:<p className="call-muted">{tr('За этот период звонков нет')}</p>}</article>;
 }
 function Hours({hours}:{hours:number[][]}){
@@ -112,7 +127,7 @@ function CallTable({rows,s,open,extra}:{rows:Row[];s:State;open:(id:string)=>voi
  return <div className="tablewrap"><table className="call-table"><thead><tr>{['Когда','Звонок','Номер','Сотрудник','Разговор','Оценка','Итог'].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead><tbody>{rows.map(c=><tr key={c.id} onClick={()=>open(c.id)} className={c.listened?'':'fresh'}>
   <td>{dayText(c.stamp)}</td><td><Way c={c}/>{c.known==='new'&&<span className="call-new"><UserPlus size={12}/>{tr('новая заявка')}</span>}</td><td><strong>{c.phone||'—'}</strong>{client(c)&&<small>{client(c)}</small>}</td><td>{who(c)}</td>
   <td>{c.talk?length(c.talk):'—'}</td><td>{c.wrong?'—':<ScoreMark score={c.score}/>}{c.ai==='wait'&&<small>{tr('ждёт разбора')}</small>}{c.ai==='error'&&<small className="bad">{tr('ошибка разбора')}</small>}</td>
-  <td className="call-sum">{extra?extra(c):c.status==='missed'?(c.back_at?tr('Перезвонили'):<b className="bad">{tr('Не перезвонили')}</b>):c.summary}</td></tr>)}</tbody></table>{!rows.length&&<p className="crm-empty">{tr('Звонков по этим условиям нет')}</p>}</div>;
+  <td className="call-sum"><div>{extra?extra(c):c.status==='missed'?(c.back_at?tr('Перезвонили'):<b className="bad">{tr('Не перезвонили')}</b>):c.summary}</div></td></tr>)}</tbody></table>{!rows.length&&<p className="crm-empty">{tr('Звонков по этим условиям нет')}</p>}</div>;
 }
 
 // how long the recording is, as the browser reads it (0 when it cannot)
@@ -200,8 +215,8 @@ export function CallsDesk({s,viewer,demo,say,openLead}:{s:State;viewer:Viewer;de
     <Bars title="Кто звонит" rows={stats.data.types}/><Bars title="Чем закончился разговор" rows={stats.data.results}/>
     <Bars title="О чём спрашивают" rows={stats.data.topics}/><Bars title="Почему не договорились" rows={stats.data.objections}/>
     <Bars title="Откуда узнали о саде" rows={stats.data.sources}/>
-    <article className="call-panel"><h3>{tr('Спросили, а у нас этого нет')}</h3>{stats.data.missing.length?<div className="call-bars">{stats.data.missing.map((m:Row)=><div key={m.name} title={m.quotes.join(' · ')}><span>{tr(m.name)}</span><i><b style={{width:Math.max(2,m.n*100/stats.data.missing[0].n)+'%'}}/></i><em>{m.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article>
-    <article className="call-panel"><h3>{tr('Средняя оценка по критериям (из 10)')}</h3><div className="call-criteria">{stats.data.criteria.map((x:Row)=><div key={x.key}><span>{tr(x.name)}</span><i><b style={{width:(x.avg??0)*10+'%'}} className={x.avg===null?'':scoreTone(x.avg*10)}/></i><em>{x.avg===null?'—':x.avg}</em></div>)}</div></article>
+    <article className="call-panel"><h3>{tr('Спросили, а у нас этого нет')}</h3>{stats.data.missing.length?<div className="call-bars">{sameNames(stats.data.missing).map((m:Row,_i:number,all:Row[])=><div key={m.name} title={m.quotes.join(' · ')}><span>{tr(m.name)}</span><i><b style={{width:Math.max(2,m.n*100/all[0].n)+'%'}}/></i><em>{m.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article>
+    <article className="call-panel wide"><h3>{tr('Средняя оценка по критериям (из 10)')}</h3><div className="call-criteria two">{stats.data.criteria.map((x:Row)=><div key={x.key}><span>{tr(x.name)}</span><i><b style={{width:(x.avg??0)*10+'%'}} className={x.avg===null?'':scoreTone(x.avg*10)}/></i><em>{x.avg===null?'—':x.avg}</em></div>)}</div></article>
     <article className="call-panel wide"><h3>{tr('Сотрудники')}</h3><Operators rows={stats.data.operators} s={s}/></article></div></>}</>}
   {tab==='calls'&&<><div className="crm-searchbar call-filters"><div className="crm-search"><Search size={17}/><input aria-label={tr('Поиск по номеру')} placeholder={tr('Номер телефона')} value={q} onChange={e=>setQ(e.target.value)}/></div>
     <select aria-label={tr('Направление')} value={dir} onChange={e=>setDir(e.target.value)}><option value="">{tr('Все звонки')}</option><option value="in">{tr('Входящие')}</option><option value="out">{tr('Исходящие')}</option></select>
@@ -218,5 +233,5 @@ export function CallsDesk({s,viewer,demo,say,openLead}:{s:State;viewer:Viewer;de
 function Operators({rows,s}:{rows:Row[];s:State}){
  const {tr}=useInterface(),{who}=useNames(s);
  if(!rows.length)return <p className="call-muted">{tr('Пока нет данных')}</p>;
- return <div className="tablewrap"><table className="call-table plain"><thead><tr>{['Сотрудник','Звонков','Разговоров','Время в разговоре','Разобрано','Средняя оценка','Ошибок на разговор'].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead><tbody>{rows.map(o=><tr key={o.who+o.ext}><td><strong>{who(o)}</strong></td><td>{o.calls}</td><td>{o.answered}</td><td>{length(o.talk)}</td><td>{o.n}</td><td>{o.n<5?<small>{o.avgScore??'—'} · {tr('мало данных')}</small>:<ScoreMark score={o.avgScore}/>}</td><td>{o.n?(o.mistakes/o.n).toFixed(1):'—'}</td></tr>)}</tbody></table></div>;
+ return <div className="tablewrap"><table className="call-table plain"><thead><tr>{['Сотрудник','Звонков','Разговоров','Время в разговоре','Разобрано','Средняя оценка','Ошибок на разговор'].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead><tbody>{rows.map(o=><tr key={o.who+o.ext}><td><strong>{who(o)}</strong></td><td data-label={tr('Звонков')}>{o.calls}</td><td data-label={tr('Разговоров')}>{o.answered}</td><td data-label={tr('Время в разговоре')}>{length(o.talk)}</td><td data-label={tr('Разобрано')}>{o.n}</td><td data-label={tr('Средняя оценка')}>{o.n<5?<small>{o.avgScore??'—'} · {tr('мало данных')}</small>:<ScoreMark score={o.avgScore}/>}</td><td data-label={tr('Ошибок на разговор')}>{o.n?(o.mistakes/o.n).toFixed(1):'—'}</td></tr>)}</tbody></table></div>;
 }
