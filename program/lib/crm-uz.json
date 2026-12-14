@@ -430,5 +430,14 @@
   "Не удалось собрать сводку сада": "Bog‘cha ma’lumotnomasini yig‘ib bo‘lmadi",
   "Советник не ответил — повторите вопрос": "Maslahatchi javob bermadi — savolni takrorlang",
   "Голос не получен": "Ovoz olinmadi",
-  "сек.": "soniya"
+  "сек.": "soniya",
+  "Разрешите доступ к микрофону": "Mikrofonga ruxsat bering",
+  "Проверить снова": "Qayta tekshirish",
+  "Разрешить микрофон": "Mikrofonga ruxsat berish",
+  "Не удалось начать запись — повторите": "Yozishni boshlab bo‘lmadi — qaytadan urinib ko‘ring",
+  "Микрофон закрыт в браузере. Нажмите на значок замка слева от адреса сайта → «Микрофон» → «Разрешить», затем нажмите «Проверить снова».": "Mikrofon brauzerda yopiq. Sayt manzilining chap tomonidagi qulf belgisini bosing → «Mikrofon» → «Ruxsat berish», so‘ng «Qayta tekshirish»ni bosing.",
+  "Микрофон не найден: подключите микрофон или наушники с микрофоном.": "Mikrofon topilmadi: mikrofon yoki mikrofonli quloqchin ulang.",
+  "Микрофон занят другой программой — закройте её и нажмите «Проверить снова».": "Mikrofonni boshqa dastur band qilgan — uni yoping va «Qayta tekshirish»ni bosing.",
+  "Микрофон работает только по защищённому адресу (https).": "Mikrofon faqat himoyalangan manzilda (https) ishlaydi.",
+  "Браузер спросит разрешение на микрофон — нажмите «Разрешить».": "Brauzer mikrofonga ruxsat so‘raydi — «Ruxsat berish»ni bosing."
 }

@@ -3,8 +3,9 @@
 // overall state: a small face that listens and answers by voice, and a written chat. Both keep one conversation.
 // The answers come from the calls service (/api/calls/advisor): Gemini reads a summary of totals — no names leave the server.
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {Keyboard,Mic,Send,Square,Volume2,VolumeX,X} from 'lucide-react';
+import {Keyboard,Mic,MicOff,Send,Square,Volume2,VolumeX,X} from 'lucide-react';
 import {useInterface} from '../lib/language';
+import {askMic,micHelp,micState,openMic,type MicState} from '../lib/mic';
 
 type Turn={role:'user'|'model';text:string};
 type Mood='idle'|'listen'|'think'|'speak';
@@ -47,10 +48,13 @@ export function Face({mood,level=0,size=120}:{mood:Mood;level?:number;size?:numb
 export function Advisor(){
  const {tr,language}=useInterface();
  const [open,setOpen]=useState(false),[mode,setMode]=useState<'face'|'chat'>('face'),[turns,setTurns]=useState<Turn[]>([]),[mood,setMood]=useState<Mood>('idle'),[level,setLevel]=useState(0);
- const [text,setText]=useState(''),[error,setError]=useState(''),[aloud,setAloud]=useState(false),[secs,setSecs]=useState(0);
+ const [text,setText]=useState(''),[error,setError]=useState(''),[aloud,setAloud]=useState(false),[secs,setSecs]=useState(0),[micOk,setMicOk]=useState<MicState>('unknown');
  const rec=useRef<{stop:()=>void}|null>(null),player=useRef<HTMLAudioElement|null>(null),meter=useRef<{stop:()=>void}|null>(null),list=useRef<HTMLDivElement>(null),live=useRef(true),all=useRef<Turn[]>([]);
  all.current=turns;
  useEffect(()=>{live.current=true;return ()=>{live.current=false;rec.current?.stop();meter.current?.stop();player.current?.pause()}},[]);
+ // the microphone: on the voice side the browser is asked for it at once; a refused one is explained, never left silent
+ useEffect(()=>{if(!open)return;let on=true;void micState().then(async st=>{if(!on)return;setMicOk(st);if(st==='prompt'&&mode==='face'){const next=await askMic();if(on)setMicOk(next)}});return ()=>{on=false}},[open,mode]);
+ const recheck=async()=>{setError('');setMicOk(await askMic())};
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight})},[turns,mode,mood,open]);
 
  // the loudness of a sound, for the ring (listening) and the mouth (speaking)
@@ -83,8 +87,11 @@ export function Advisor(){
 
  const listen=async()=>{
   hush();setError('');
+  const got=await openMic();
+  if('state' in got){setMicOk(got.state);setMood('idle');return}
+  setMicOk('granted');
   try{
-   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}}),mr=new MediaRecorder(stream),parts:Blob[]=[];
+   const stream=got.stream,mr=new MediaRecorder(stream),parts:Blob[]=[];
    const started=Date.now(),clock=setInterval(()=>{const s=Math.round((Date.now()-started)/1000);setSecs(s);if(s>=60)mr.stop()},500);
    mr.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};
    mr.onstop=async()=>{clearInterval(clock);stream.getTracks().forEach(t=>t.stop());meter.current?.stop();rec.current=null;setSecs(0);
@@ -93,11 +100,12 @@ export function Advisor(){
     setMood('think');
     try{await ask('',await wavOf(new Blob(parts,{type:mr.mimeType})))}catch{setError('Не удалось прочитать запись — повторите');setMood('idle')}};
    rec.current={stop:()=>{if(mr.state!=='inactive')mr.stop()}};setMood('listen');watch(ctx=>ctx.createMediaStreamSource(stream),false);mr.start();
-  }catch{setError('Нет доступа к микрофону: разрешите его в браузере');setMood('idle')}
+  }catch{got.stream.getTracks().forEach(t=>t.stop());setError('Не удалось начать запись — повторите');setMood('idle')}
  };
  const mic=()=>{if(mood==='listen')rec.current?.stop();else if(mood!=='think')void listen()};
  const send=()=>{const q=text.trim();if(!q||mood==='think'||mood==='listen')return;setText('');void ask(q)};
  const close=()=>{rec.current?.stop();hush();setMood('idle');setOpen(false)};
+ const micBad=micOk==='denied'||micOk==='none'||micOk==='busy'||micOk==='insecure';
  const busy=mood==='think'||mood==='listen',last=[...turns].reverse().find(t=>t.role==='model'),asked=[...turns].reverse().find(t=>t.role==='user');
  const status=mood==='listen'?tr('Слушаю…')+' '+secs+' '+tr('сек.'):mood==='think'?tr('Думаю…'):mood==='speak'?tr('Говорю…'):tr('Нажмите на микрофон и спросите');
 
@@ -121,6 +129,7 @@ export function Advisor(){
     <textarea rows={1} value={text} placeholder={tr(mood==='listen'?'Слушаю…':'Спросите о саде…')} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}}/>
     <button className={'iconbtn'+(mood==='listen'?' rec':'')} disabled={mood==='think'} onClick={mic} aria-label={tr(mood==='listen'?'Остановить запись':'Говорить')}>{mood==='listen'?<Square size={16}/>:<Mic size={17}/>}</button>
     <button className="primary ai-send" disabled={busy||!text.trim()} onClick={send} aria-label={tr('Отправить')}><Send size={16}/></button></div></>}
+  {(micBad||(micOk==='prompt'&&mode==='face'))&&<div className={'ai-micask'+(micBad?' bad':'')} role="alert"><MicOff size={18}/><p>{(micOk==='denied'||micOk==='prompt')&&<strong>{tr('Разрешите доступ к микрофону')}</strong>}{tr(micHelp(micOk))}</p><button onClick={()=>void recheck()}>{tr(micBad?'Проверить снова':'Разрешить микрофон')}</button></div>}
   {error&&<p className="ai-error" role="alert">{tr(error)}</p>}
   <p className="ai-foot">{tr('Отвечает Gemini по сводным цифрам сада — без имён детей и родителей.')}</p>
  </section>;

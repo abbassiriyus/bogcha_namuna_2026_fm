@@ -8,6 +8,7 @@ import {useInterface} from '../lib/language';
 import type {State} from '../lib/model';
 import {normalizePhone} from '../lib/crm-data';
 import {VertoClient,type VertoCall} from '../lib/verto';
+import {askMic,micHelp,micState,type MicState} from '../lib/mic';
 
 type Info={off?:string;ws?:string;login?:string;password?:string;ext?:string;name?:string;online?:{name:string;ext:string;state:string}[]};
 type Line='off'|'connecting'|'online'|'error';
@@ -29,7 +30,10 @@ export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
  const [open,setOpen]=useState(()=>read('namuna-phone-open')==='1'),[number,setNumber]=useState(''),[talk,setTalk]=useState<Talk|null>(null),[muted,setMuted]=useState(false),[now,setNow]=useState(0),[note,setNote]=useState('');
  const [pos,setPos]=useState<{x:number;y:number}|null>(()=>{try{const p=JSON.parse(read('namuna-phone-pos')||'null');return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?p:null}catch{return null}});
  const client=useRef<VertoClient|null>(null),audio=useRef<HTMLAudioElement>(null),box=useRef<HTMLDivElement>(null),ring=useRef<{stop:()=>void}|null>(null),busy=useRef(false);
+ const [micOk,setMicOk]=useState<MicState>('unknown');
  busy.current=!!talk;
+ // on the line means ready to talk: the microphone is asked for when the phone comes on, not in the middle of a ring
+ useEffect(()=>{if(!info?.ws||!want)return;let on=true;void micState().then(async st=>{if(!on)return;setMicOk(st);if(st==='prompt'){const next=await askMic();if(on)setMicOk(next)}});return ()=>{on=false}},[info?.ws,want]);
 
  // the sign-in of the employee's extension; asked again every minute while the phone is not connected
  const load=useCallback(()=>{ask('phone').then(setInfo).catch(e=>setInfo({off:(e as Error).message}))},[]);
@@ -99,6 +103,7 @@ export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
    {off?<p className="phone-note">{tr(off)}</p>:<>
     <label className="phone-switch"><input type="checkbox" checked={want} onChange={flip}/><span>{tr(want?'Я на линии — принимаю звонки':'Не на линии — звонки не принимаю')}</span></label>
     {line==='error'&&why&&<p className="phone-note bad">{tr(why)}</p>}
+    {(micOk==='denied'||micOk==='none'||micOk==='busy'||micOk==='insecure'||micOk==='prompt')&&<p className="phone-note bad">{tr(micHelp(micOk))} <button className="textbtn" onClick={()=>void askMic().then(setMicOk)}>{tr(micOk==='prompt'?'Разрешить микрофон':'Проверить снова')}</button></p>}
     <div className="phone-number"><input inputMode="tel" value={number} placeholder={tr('Номер телефона')} aria-label={tr('Номер телефона')} onChange={e=>setNumber(e.target.value.replace(/[^\d+*#() -]/g,''))} onKeyDown={e=>{if(e.key==='Enter')call(number)}}/><button className="iconbtn" onClick={()=>setNumber(n=>n.slice(0,-1))} aria-label={tr('Стереть')}><Delete size={16}/></button></div>
     <div className="phone-keys">{KEYS.map(k=><button key={k} onClick={()=>setNumber(n=>n+k)}>{k}</button>)}</div>
     <button className="phone-yes wide" disabled={line!=='online'||dial(number).length<3} onClick={()=>call(number)}><PhoneIcon size={16}/>{tr('Позвонить')}</button></>}
