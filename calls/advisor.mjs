@@ -63,12 +63,14 @@ export function wavOf(pcm, rate) {
 
 /** The answer said aloud: { ok, wav (base64) }. */
 export async function speak(key, text, lang) {
-  // the direction is in English: the speech model follows it and does not read it aloud (an Uzbek one was read aloud)
-  const how = 'Say in a warm, calm, confident tone, at a natural pace:';
-  const r = await geminiPost(key, SPEAK_MODEL, JSON.stringify({
-    contents: [{ parts: [{ text: how + '\n' + String(text).slice(0, 2500) }] }],
-    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: SPEAK_VOICE } } } },
+  // Only the answer itself is sent, with the language named: any direction in front of it (Uzbek or English) is read
+  // aloud by the speech model, and an English one makes the voice begin with an English accent.
+  const ask = (named) => geminiPost(key, SPEAK_MODEL, JSON.stringify({
+    contents: [{ parts: [{ text: String(text).slice(0, 2500) }] }],
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: SPEAK_VOICE } }, ...(named ? { languageCode: lang === 'ru' ? 'ru-RU' : 'uz-UZ' } : {}) } },
   }), 90_000);
+  let r = await ask(true);
+  if (!r.ok && r.status === 400) r = await ask(false);
   if (!r.ok) return r;
   const part = (r.data.candidates?.[0]?.content?.parts ?? []).find((p) => p.inlineData?.data || p.inline_data?.data), d = part?.inlineData ?? part?.inline_data;
   if (!d?.data) return { ok: false, status: 502, error: 'Голос не получен' };
