@@ -49,6 +49,8 @@ export function onlinePbx({ domain, key }) {
   }
   return {
     async check() { try { await auth(true); return null; } catch (e) { return e.message; } },
+    /** The web phone (WebRTC) sign-in of one extension: { host, user, password } or null when the station gives none. */
+    async webrtc(ext) { const w = (await call('user/get.json', { num: ext, fields: 'webrtc' }))?.[0]?.webrtc; return w?.host && w.user && w.password ? w : null; },
     async history(from, to) { return ((await call('mongo_history/search.json', { end_stamp_from: from, end_stamp_to: to })) ?? []).map(mapOnlinePbx).filter(Boolean); },
     async recording(c) {
       const url = await call('mongo_history/search.json', { uuid: c.uuid ?? c.id.replace(/^onpbx:/, ''), download: 1 }).catch(() => null);

@@ -161,3 +161,29 @@
  .fb-panel:has(>.bs-wrap) .fb-tip{margin-top:2px;padding-top:6px}
 }}
 .call-panel.wide{margin-top:0}
+
+/* the web phone: a small window that can be put anywhere; the dot shows whether the employee is on the line */
+.phone{position:fixed;right:16px;bottom:16px;z-index:55;width:252px;max-width:calc(100vw - 12px);background:#fff;border:1px solid #d6ddea;border-radius:14px;box-shadow:0 12px 34px #101b452b;font-size:13px;color:var(--brand-navy);overflow:hidden}
+.phone:not(.open){width:auto}
+.phone header{display:flex;align-items:center;gap:7px;padding:6px 6px 6px 8px;cursor:grab;user-select:none;touch-action:none;background:#f6f8fc}.phone header:active{cursor:grabbing}
+.phone.open header{border-bottom:1px solid var(--line)}
+.phone-grip{color:#a3adc2;flex:none}.phone header strong{font-size:13px;white-space:nowrap}.phone header span{font-size:12px;color:#5b6781;margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.phone header .iconbtn{min-height:0;padding:4px;flex:none}
+.phone-dot{width:10px;height:10px;border-radius:50%;background:#a3adc2;flex:none;box-shadow:0 0 0 3px #a3adc233}
+.phone.on .phone-dot{background:#16a34a;box-shadow:0 0 0 3px #16a34a33}.phone.talk .phone-dot{background:#1d6fd6;box-shadow:0 0 0 3px #1d6fd633}.phone.wait .phone-dot{background:#d99a00;box-shadow:0 0 0 3px #d99a0033}.phone.bad .phone-dot{background:#d2452f;box-shadow:0 0 0 3px #d2452f33}
+.phone.on header span{color:#0b7a45;font-weight:650}.phone.bad header span{color:#b3261e}
+.phone.ringing{border-color:#16a34a;animation:phone-ring 1.1s ease-in-out infinite}@keyframes phone-ring{50%{box-shadow:0 0 0 6px #16a34a40,0 12px 34px #101b452b}}
+@media (prefers-reduced-motion:reduce){.phone.ringing{animation:none}}
+.phone-body,.phone-call{display:grid;gap:8px;padding:10px}
+.phone-switch{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;cursor:pointer}.phone-switch input{min-height:0;width:16px;height:16px;accent-color:#16a34a}
+.phone-number{display:flex;align-items:center;border:1px solid #d6ddea;border-radius:9px;padding-right:2px}.phone-number input{flex:1;min-width:0;border:0;outline:none;background:transparent;min-height:34px;padding:0 9px;font-size:15px;font-weight:650;letter-spacing:.3px}
+.phone-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.phone-keys button{min-height:32px;padding:0;font-size:15px;font-weight:650;border-radius:8px;background:#f6f8fc;border-color:#e3e8f1}
+.phone-keys.small button{min-height:26px;font-size:13px}
+.phone-yes{background:#16a34a;border-color:#16a34a;color:#fff;font-weight:700;min-height:34px;padding:5px 12px}.phone-yes:hover{background:#12873d;border-color:#12873d;color:#fff}.phone-yes.wide{width:100%;margin:0}
+.phone-no{background:#d2452f;border-color:#d2452f;color:#fff;font-weight:700;min-height:34px;padding:5px 12px}.phone-no:hover{background:#b3261e;border-color:#b3261e;color:#fff}
+.phone-acts{display:flex;flex-wrap:wrap;gap:6px}.phone-acts button{flex:1;min-height:34px;padding:5px 9px;font-size:12.5px;white-space:nowrap}
+.phone-who{display:flex;align-items:center;gap:7px;margin:0;font-size:14px;min-width:0}.phone-who strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.phone-who svg{color:#16a34a;flex:none}
+.phone-sub{margin:-5px 0 0;font-size:12.5px;color:#5b6781}
+.phone-note{margin:0;font-size:12.5px;color:#5b6781;line-height:1.45}.phone-note.bad{color:#b3261e}
+.phone-others{margin:0;font-size:11.5px;color:#6b7690;border-top:1px solid var(--line);padding-top:7px}
+@media print{.phone{display:none}}

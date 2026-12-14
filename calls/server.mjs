@@ -165,13 +165,48 @@ function listCalls(q, only) {
   const sql = ` FROM calls WHERE ${where.join(' AND ')}`;
   return { total: db.prepare('SELECT count(*) AS n' + sql).get(...args).n, rows: db.prepare(`SELECT ${LIST}${sql} ORDER BY started DESC LIMIT ${limit} OFFSET ${offset}`).all(...args) };
 }
+// The web phone: an employee talks from the browser through his own extension of the station (onlinePBX WebRTC).
+// The extension is the one written for him in «Внутренние номера» (by his login or his name).
+let phoneSt = { k: '', st: null };
+const online = new Map(); // login -> { name, ext, state, at }: who has the web phone on right now
+function phoneStation(s) {
+  const src = s.pbx.kind === 'onlinepbx' && s.pbx.key ? s.pbx : s.phone?.domain && s.phone?.key ? s.phone : null;
+  if (!src) return null;
+  const k = src.domain + '|' + src.key;
+  if (phoneSt.k !== k) phoneSt = { k, st: onlinePbx({ domain: src.domain, key: src.key }) };
+  return phoneSt.st;
+}
+function extOf(ext, login, name, ...ids) {
+  const mine = [login, name, ...ids].map((x) => String(x ?? '').trim().toLowerCase()).filter(Boolean);
+  return Object.keys(ext ?? {}).find((k) => mine.includes(String(ext[k]).trim().toLowerCase())) ?? '';
+}
+async function phoneLogin(a, login) {
+  const s = store.settings();
+  if (!s.phone?.on) return { off: 'Веб-телефон выключен' };
+  const st = phoneStation(s);
+  if (!st) return { off: 'Веб-телефон не подключён: нужны домен и ключ onlinePBX' };
+  const ext = extOf(s.ext, login, a.name, a.staffId, a.admin ? s.owner : '');
+  if (!ext) return { off: 'Вам не назначен внутренний номер' };
+  try {
+    const w = await st.webrtc(ext);
+    if (!w) return { off: 'АТС не выдала доступ веб-телефона для номера ' + ext };
+    const host = String(w.host).replace(/^wss?:\/\//, '');
+    return { ws: 'wss://' + host, login: w.user + '@' + host.split(':')[0], password: w.password, ext, name: a.name || login };
+  } catch (e) { return { off: e.message }; }
+}
+function whoOnline() {
+  const now = Date.now();
+  for (const [k, v] of online) if (now - v.at > 70_000) online.delete(k);
+  return [...online.values()].map(({ name, ext, state }) => ({ name, ext, state }));
+}
+
 function publicSettings() {
   const s = store.settings(), k = store.keys(), t = today();
   const sum = (from) => db.prepare('SELECT coalesce(sum(n),0) AS n, coalesce(sum(cost),0) AS cost FROM spend WHERE day>=? AND model LIKE ?').get(from, 'claude-%');
   const all = (from) => db.prepare('SELECT coalesce(sum(cost),0) AS cost FROM spend WHERE day>=?').get(from).cost;
   return {
     pbx: { kind: s.pbx.kind, domain: s.pbx.domain, keySet: !!s.pbx.key, login: s.pbx.login, passSet: !!s.pbx.password, only: s.pbx.only, on: s.pbx.on !== false }, enabled: s.enabled, actions: s.actions, minSec: s.minSec, maxPerDay: s.maxPerDay, fromDate: s.fromDate,
-    hearModel: s.hearModel, gradeModel: s.gradeModel, lang: s.lang, ext: s.ext, owner: s.owner, keys: { gemini: !!k.gemini, claude: !!k.claude },
+    phone: { on: !!s.phone?.on, domain: s.phone?.domain ?? '', keySet: !!s.phone?.key }, hearModel: s.hearModel, gradeModel: s.gradeModel, lang: s.lang, ext: s.ext, owner: s.owner, keys: { gemini: !!k.gemini, claude: !!k.claude },
     kinds: PBX_KINDS, gradeModels: GRADE_MODELS,
     status: { syncAt: state.syncAt, syncError: state.syncError, paused: Date.now() < state.pausedUntil ? state.pauseWhy : '',
       queue: db.prepare("SELECT count(*) AS n FROM calls WHERE ai='wait'").get().n, errors: db.prepare("SELECT count(*) AS n FROM calls WHERE ai='error'").get().n,
@@ -201,6 +236,17 @@ async function saveSettings(b) {
     const on = typeof b.pbx.on === 'boolean' ? b.pbx.on : s.pbx.on !== false;
     s.pbx = kind === 'none' ? { kind, domain: '', key: '', login: '', password: '', only: [], on: true } : kind === 'clicalls' ? { kind, domain: '', key: '', login, password, only, on } : { kind, domain, key, login: '', password: '', only, on };
     state.syncTried = 0;
+  }
+  if (b.phone && typeof b.phone === 'object') {
+    const old = s.phone ?? { on: false, domain: '', key: '' };
+    const domain = String(b.phone.domain ?? old.domain).trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''), key = String(b.phone.key ?? '').trim() || (domain === old.domain ? old.key : '');
+    const on = typeof b.phone.on === 'boolean' ? b.phone.on : old.on;
+    if (domain || key) {
+      if (!/^[a-z0-9.-]{4,80}$/.test(domain) || !key) err('Веб-телефон: укажите домен onlinePBX и ключ API');
+      if (domain !== old.domain || key !== old.key) { const bad = await onlinePbx({ domain, key }).check(); if (bad) err(bad); }
+    }
+    if (on && !(s.pbx.kind === 'onlinepbx' && s.pbx.key) && !(domain && key)) err('Веб-телефон работает через onlinePBX: укажите домен и ключ API');
+    s.phone = { on, domain, key };
   }
   for (const f of ['enabled', 'actions']) if (typeof b[f] === 'boolean') s[f] = b[f];
   if (b.minSec !== undefined) s.minSec = Number.isInteger(b.minSec) && b.minSec >= 5 && b.minSec <= 600 ? b.minSec : err('Минимальная длина разговора: от 5 до 600 секунд');
@@ -236,6 +282,17 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), q = url.searchParams, p = url.pathname.replace(/^\/api\/calls\/?/, ''), get = req.method === 'GET';
     const a = await access(req);
     if (!a) return send(res, 401, { error: 'Необходимо войти в аккаунт' });
+    // the web phone of the signed-in employee: his own extension only
+    if (p === 'phone' || p === 'phone/state') {
+      if (!a.admin && !a.sales) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+      const login = String(req.headers['oai-authenticated-user-email'] || '').split('@')[0].toLowerCase();
+      if (get && p === 'phone') return send(res, 200, { ...(await phoneLogin(a, login)), online: whoOnline() });
+      if (!get && p === 'phone/state') {
+        const b = JSON.parse((await readBody(req, 2000)).toString('utf8') || '{}'), st = ['online', 'talk'].includes(b.state) ? b.state : '';
+        if (st) online.set(login, { name: a.name || login, ext: extOf(store.settings().ext, login, a.name, a.staffId, a.admin ? store.settings().owner : ''), state: st, at: Date.now() }); else online.delete(login);
+        return send(res, 200, { online: whoOnline() });
+      }
+    }
     // a seller without the analytics right sees the calls of his own leads only
     const full = a.admin || a.calls, mine = full ? null : a.leads ?? [];
     if (!full && !mine.length) return send(res, 403, { error: 'Недостаточно прав для этого действия' });

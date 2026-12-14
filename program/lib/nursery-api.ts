@@ -58,7 +58,7 @@ export async function callsAccess(request:Request,store:NurseryStore,ownerEmail:
   if(session instanceof Response)return session;
   const {base,viewer}=session,admin=viewer.kind==='admin',me=staffKey(viewer);
   const sales=mayRead(viewer,'crm')||mayRead(viewer,'crmEnroll');
-  return json({admin,calls:admin||mayRead(viewer,'calls'),name:viewer.name,staffId:viewer.staffId??'',
+  return json({admin,sales:admin||sales,calls:admin||mayRead(viewer,'calls'),name:viewer.name,staffId:viewer.staffId??'',
     leads:admin?null:sales?(base.state.crm?.leads??[]).filter(l=>!l.mergedInto&&l.owner===me).map(l=>l.id):[]});
 }
 function fromCalls(request:Request,secret:string){
