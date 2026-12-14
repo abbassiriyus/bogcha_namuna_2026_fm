@@ -46,7 +46,7 @@ function AccessEditor({editor,roles,groups,act,busy,close}:{editor:Editor;roles:
           <select disabled={pending} aria-label={tr(section.title)} value={rights[section.id]??'none'} onChange={e=>select(section.id,e.target.value)}>
             <option value="none">{tr('Нет доступа')}</option><option value="view">{tr('Только просмотр')}</option>
             {addableSections.includes(section.id)&&<option value="add">{tr('Только внесение, без изменения')}</option>}
-            {!['reports','crmReports'].includes(section.id)&&<option value="edit">{tr('Просмотр и изменение')}</option>}
+            {!['reports','crmReports','calls'].includes(section.id)&&<option value="edit">{tr('Просмотр и изменение')}</option>}
           </select></label>)}</div>
       </>}
       {editor.kind==='member'&&<>

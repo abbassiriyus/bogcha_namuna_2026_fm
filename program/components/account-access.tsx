@@ -15,7 +15,7 @@ export function AccessGate({ready,error,status,openDemo,retry,requested}:{ready:
 export function StaffHome({viewer,go}:{viewer:Viewer;go:(page:string)=>void}){
   const {tr}=useInterface();
   return <div className="staff-home"><div className="pagehead"><div><h1>{tr('Мои разделы')}</h1><p>{tr(viewer.name)} · {tr(viewer.roleName)}</p></div></div>
-    <div className="cards">{sections.filter(s=>s.id==='crm'?mayOpen(viewer,'crm'):!s.id.startsWith('crm')&&mayRead(viewer,s.id)).map(s=><button key={s.id} onClick={()=>go(s.id)}><strong>{tr(s.title)}</strong><ArrowUpRight size={15}/></button>)}</div>
+    <div className="cards">{sections.filter(s=>s.id==='crm'?mayOpen(viewer,'crm'):!s.id.startsWith('crm')&&s.id!=='calls'&&mayRead(viewer,s.id)).map(s=><button key={s.id} onClick={()=>go(s.id)}><strong>{tr(s.title)}</strong><ArrowUpRight size={15}/></button>)}</div>
     {!Object.keys(viewer.rights).length&&<div className="info">{tr('Администратор пока не открыл разделы для вашей роли.')}</div>}</div>;
 }
 export function StaffReports({state,month,setMonth}:{state:State;month:string;setMonth:(m:string)=>void}){

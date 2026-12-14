@@ -1,5 +1,7 @@
 import type {State} from './model';
-import {emptyBook,identify,type Principal} from './roles.ts';
+import {emptyBook,identify,mayRead,type Principal} from './roles.ts';
+import {applyCall,applyReview,gardenFacts,type CallLink} from './crm-calls.ts';
+import {staffKey} from './crm-data.ts';
 import {AccessDenied,applyAction,visibleState} from './role-state.ts';
 
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -48,4 +50,41 @@ export async function changeState(request:Request,store:NurseryStore,ownerEmail:
   }catch(error){
     return json({error:error instanceof Error?error.message:'Ошибка сохранения'},error instanceof AccessDenied||['Заявка недоступна','Недостаточно прав для этого действия'].includes((error as Error).message)?403:400);
   }
+}
+
+/** For the calls service: what the signed-in user may see of the calls. leads — the leads that are his own (null: all). */
+export async function callsAccess(request:Request,store:NurseryStore,ownerEmail:string){
+  const session=await authorized(request,store,ownerEmail);
+  if(session instanceof Response)return session;
+  const {base,viewer}=session,admin=viewer.kind==='admin',me=staffKey(viewer);
+  const sales=mayRead(viewer,'crm')||mayRead(viewer,'crmEnroll');
+  return json({admin,calls:admin||mayRead(viewer,'calls'),name:viewer.name,staffId:viewer.staffId??'',
+    leads:admin?null:sales?(base.state.crm?.leads??[]).filter(l=>!l.mergedInto&&l.owner===me).map(l=>l.id):[]});
+}
+function fromCalls(request:Request,secret:string){
+  const given=request.headers.get('x-namuna-calls')??'';
+  return secret.length>=32&&given.length===secret.length&&given===secret;
+}
+export async function callsReference(request:Request,store:NurseryStore,secret:string){
+  if(!fromCalls(request,secret))return json({error:'Не найдено'},404);
+  return json(gardenFacts((await store.read()).state));
+}
+/** The calls service tells what happened on the telephone: finished calls and what the AI heard in them. */
+export async function callsHook(request:Request,store:NurseryStore,secret:string){
+  // the body is read before refusing: the local worker runtime stalls the next request after an unread one
+  if(!fromCalls(request,secret)){await request.text().catch(()=>'');return json({error:'Не найдено'},404);}
+  const body=await request.json().catch(()=>null) as any;
+  const events=body?.events;
+  if(!Array.isArray(events)||events.length>50)return json({error:'Некорректный запрос'},400);
+  for(let attempt=0;attempt<5;attempt++){
+    const base=await store.read();
+    let state=base.state;const results:CallLink[]=[];
+    for(const e of events){
+      if(e?.kind==='call'&&e.call){const r=applyCall(state,{...e.call,talk:Number(e.call.talk)||0,dir:e.call.dir==='out'?'out':'in',status:e.call.status==='answered'?'answered':'missed'});state=r.state;results.push(r.link);}
+      else if(e?.kind==='review'&&e.call&&e.review){state=applyReview(state,String(e.call.id),e.review,body.actions!==false);results.push({});}
+      else results.push({});
+    }
+    if(state===base.state||await store.replace(base,state))return json({results});
+  }
+  return conflict();
 }

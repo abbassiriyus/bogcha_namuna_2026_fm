@@ -6,7 +6,7 @@ export const stageNames = {fresh:'Новая заявка',contact:'На свя�
 export type Stage = keyof typeof stageNames;
 export const stages = Object.keys(stageNames) as Stage[];
 export const activeStage = (stage:Stage) => stage !== 'won' && stage !== 'lost';
-export const sources = ['Не указан','Instagram','Telegram','Рекомендация','Проходили мимо','Сайт','Реклама','Другой источник'];
+export const sources = ['Не указан','Instagram','Telegram','Рекомендация','Проходили мимо','Сайт','Реклама','Звонок','Другой источник'];
 export const reasons = ['Цена','График','Местоположение','Выбрали другой сад','Нет места','Нет ответа после попыток','Другое'];
 export const visitKinds = {tour:'Экскурсия',trial:'Пробный день'} as const;
 export const resultNames = {planned:'Запланирован',came:'Состоялся',missed:'Неявка',cancelled:'Отменён',moved:'Перенесён'} as const;
@@ -19,8 +19,8 @@ export type Lead = {
 };
 export type Visit = {id:string; leadId:string; kind:keyof typeof visitKinds; groupId:string; date:string; time:string;
  host:string; status:VisitResult; note:string; created:string; changed:string; replaces?:string; reason?:string};
-export type Task = {id:string;leadId:string;owner:string;label:string;due:string;done:boolean;visitId?:string};
-export type Entry = {id:string;leadId:string;at:string;actor:string;label:string;note:string;from?:Stage;to?:Stage;visitId?:string;status?:VisitResult};
+export type Task = {id:string;leadId:string;owner:string;label:string;due:string;done:boolean;visitId?:string;/** set by the telephone, not by a person */auto?:boolean};
+export type Entry = {id:string;leadId:string;at:string;actor:string;label:string;note:string;from?:Stage;to?:Stage;visitId?:string;status?:VisitResult;/** a telephone call (the calls service keeps its recording and analysis) */callId?:string;score?:number;reviewed?:boolean};
 export type Schedule = {days:number[];open:string;close:string;minutes:number;followDays:number;waitDays:number;holidays:string[]};
 export type Person = {id:string;name:string;groups?:string[];sales:boolean;host:boolean};
 export type Crm = {leads:Lead[];visits:Visit[];tasks:Task[];events:Entry[];schedule:Schedule;paymentHistory?:Row[];people?:Person[];candidateCards?:Row[];paidDates?:Record<string,string>};

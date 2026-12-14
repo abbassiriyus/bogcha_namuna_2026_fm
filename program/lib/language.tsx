@@ -3,10 +3,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import uzbek from './uz.json';
 import crmUzbek from './crm-uz.json';
+import callsUzbek from './calls-uz.json';
 
 export type Language = 'ru' | 'uz';
 const storageKey = 'namuna-language';
-const messages: Readonly<Record<string, string>> = {...uzbek,...crmUzbek};
+const messages: Readonly<Record<string, string>> = {...uzbek,...crmUzbek,...callsUzbek};
 const locales = { ru: 'ru-RU', uz: 'uz-Latn-UZ' } as const;
 const numberFormats = { ru: new Intl.NumberFormat(locales.ru), uz: new Intl.NumberFormat(locales.uz) };
 const titles = { ru: 'NAMUNA BABY — забота в порядке', uz: 'NAMUNA BABY — bog‘cha boshqaruvi' };

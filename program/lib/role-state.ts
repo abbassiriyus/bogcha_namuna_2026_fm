@@ -15,7 +15,7 @@ function parseRights(value:unknown):Rights {
   const rights:Rights={};
   for(const [key,level] of Object.entries(value)){
     const section=sections.find(s=>s.id===key);
-    check(section && (level==='view'||level==='edit'||(level==='add'&&addableSections.includes(section.id))) && !(['reports','crmReports'].includes(section.id) && level==='edit'),'Проверьте права роли');
+    check(section && (level==='view'||level==='edit'||(level==='add'&&addableSections.includes(section.id))) && !(['reports','crmReports','calls'].includes(section.id) && level==='edit'),'Проверьте права роли');
     rights[section.id]=level;
   }
   return rights;
