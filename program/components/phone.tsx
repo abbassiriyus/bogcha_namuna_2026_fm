@@ -53,7 +53,7 @@ export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
  const follow=useCallback((c:VertoCall,dir:'in'|'out',num:string)=>{
   setMuted(false);setNote('');setTalk({call:c,dir,number:num,phase:dir==='in'?'ring':'dial',since:0});setOpen(true);
   c.on('accepted',()=>{quiet();attach(c);setTalk(t=>t&&t.call===c?{...t,phase:'talk',since:Date.now()}:t)});
-  c.on('ended',(cause:unknown)=>{quiet();setTalk(t=>t&&t.call===c?null:t);const text=String(cause||'');if(text&&!/NORMAL_CLEARING|ORIGINATOR_CANCEL/.test(text))setNote(/USER_BUSY/.test(text)?'Занято':/NO_ANSWER|NO_USER_RESPONSE/.test(text)?'Не отвечает':/Permission|NotAllowed|NotFound/i.test(text)?'Нет доступа к микрофону: разрешите его в браузере':text)});
+  c.on('ended',(cause:unknown)=>{quiet();setTalk(t=>t&&t.call===c?null:t);const text=String(cause||'');if(text&&!/NORMAL_CLEARING|ORIGINATOR_CANCEL/.test(text))setNote(/USER_BUSY/.test(text)?'Занято':/NO_ANSWER|NO_USER_RESPONSE/.test(text)?'Не отвечает':/Permission|NotAllowed|NotFound/i.test(text)?micHelp(/NotFound/i.test(text)?'none':'denied'):text)});
  },[attach]);
 
  // on the line: signed in at the station while the switch is on
@@ -94,7 +94,7 @@ export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
    <button className="iconbtn" onClick={fold} aria-label={tr(open?'Свернуть':'Развернуть')} title={tr(open?'Свернуть':'Развернуть')}>{open?<ChevronDown size={16}/>:<ChevronUp size={16}/>}</button></header>
   {talk&&<div className="phone-call"><p className="phone-who">{talk.dir==='in'?<PhoneIncoming size={15}/>:<PhoneCall size={15}/>}<strong>{lead?(lead.name||lead.parent||talk.number):talk.number}</strong></p>
    <p className="phone-sub">{lead?talk.number+' · ':''}{talk.phase==='ring'?tr('входящий звонок'):talk.phase==='dial'?tr('вызов…'):clock(Math.max(0,Math.round((now-talk.since)/1000)))}</p>
-   <div className="phone-acts">{talk.phase==='ring'&&<button className="phone-yes" onClick={()=>{quiet();void talk.call.answer().catch(e=>setNote(/Permission|NotAllowed|NotFound/i.test(String(e))?'Нет доступа к микрофону: разрешите его в браузере':String((e as Error).message||e)))}}><PhoneIcon size={16}/>{tr('Ответить')}</button>}
+   <div className="phone-acts">{talk.phase==='ring'&&<button className="phone-yes" onClick={()=>{quiet();void talk.call.answer().catch(e=>setNote(/Permission|NotAllowed|NotFound/i.test(String(e))?micHelp(/NotFound/i.test(String(e))?'none':'denied'):String((e as Error).message||e)))}}><PhoneIcon size={16}/>{tr('Ответить')}</button>}
     {talk.phase==='talk'&&<button onClick={()=>{talk.call.mute(!muted);setMuted(!muted)}} aria-pressed={muted}>{muted?<MicOff size={16}/>:<Mic size={16}/>}{tr(muted?'Включить микрофон':'Микрофон')}</button>}
     <button className="phone-no" onClick={()=>{quiet();talk.call.hangup(talk.phase==='ring'?'CALL_REJECTED':undefined)}}><PhoneOff size={16}/>{tr(talk.phase==='ring'?'Отклонить':'Завершить')}</button></div>
    {lead&&openLead&&<button className="textbtn" onClick={()=>openLead(lead.id)}><ExternalLink size={13}/>{tr('Открыть сделку')}</button>}

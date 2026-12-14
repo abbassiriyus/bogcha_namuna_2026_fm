@@ -435,9 +435,9 @@
   "Проверить снова": "Qayta tekshirish",
   "Разрешить микрофон": "Mikrofonga ruxsat berish",
   "Не удалось начать запись — повторите": "Yozishni boshlab bo‘lmadi — qaytadan urinib ko‘ring",
-  "Микрофон закрыт в браузере. Нажмите на значок замка слева от адреса сайта → «Микрофон» → «Разрешить», затем нажмите «Проверить снова».": "Mikrofon brauzerda yopiq. Sayt manzilining chap tomonidagi qulf belgisini bosing → «Mikrofon» → «Ruxsat berish», so‘ng «Qayta tekshirish»ni bosing.",
   "Микрофон не найден: подключите микрофон или наушники с микрофоном.": "Mikrofon topilmadi: mikrofon yoki mikrofonli quloqchin ulang.",
   "Микрофон занят другой программой — закройте её и нажмите «Проверить снова».": "Mikrofonni boshqa dastur band qilgan — uni yoping va «Qayta tekshirish»ni bosing.",
   "Микрофон работает только по защищённому адресу (https).": "Mikrofon faqat himoyalangan manzilda (https) ishlaydi.",
-  "Браузер спросит разрешение на микрофон — нажмите «Разрешить».": "Brauzer mikrofonga ruxsat so‘raydi — «Ruxsat berish»ni bosing."
+  "Браузер спросит разрешение на микрофон — нажмите «Разрешить».": "Brauzer mikrofonga ruxsat so‘raydi — «Ruxsat berish»ni bosing.",
+  "Микрофон закрыт в браузере, поэтому он больше не спрашивает разрешение сам. На компьютере: значок слева от адреса сайта → «Микрофон» → «Разрешить». На телефоне: меню браузера → «Настройки сайтов» → «Микрофон» → «Разрешить». Затем нажмите «Проверить снова».": "Mikrofon brauzerda yopiq, shuning uchun brauzer endi o‘zi ruxsat so‘ramaydi. Kompyuterda: sayt manzilining chap tomonidagi belgi → «Mikrofon» → «Ruxsat berish». Telefonda: brauzer menyusi → «Sayt sozlamalari» → «Mikrofon» → «Ruxsat berish». So‘ng «Qayta tekshirish»ni bosing."
 }
