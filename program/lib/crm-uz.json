@@ -357,5 +357,9 @@
   "открыть должников": "qarzdorlarni ochish",
   "Запас ниже минимального": "Zaxira minimumdan past",
   "позиции на складах": "ombordagi mahsulotlar",
-  "Всё спокойно — ничего не ждёт ответа": "Hammasi joyida — kutib turgan ish yo‘q"
+  "Всё спокойно — ничего не ждёт ответа": "Hammasi joyida — kutib turgan ish yo‘q",
+  "Прокрутить влево": "Chapga surish",
+  "Прокрутить вправо": "O‘ngga surish",
+  "Влево (зажмите — дальше)": "Chapga (bosib tursangiz — davom etadi)",
+  "Вправо (зажмите — дальше)": "O‘ngga (bosib tursangiz — davom etadi)"
 }

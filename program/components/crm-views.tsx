@@ -2,8 +2,8 @@
 // The CRM windows built after the clinic's CRM (FMS): the side menu, the deals board with its cards, the tasks by deadlines,
 // the contacts, the events journal, the desk with the main figures and the staff table. All of them only read the state;
 // every change goes through the forms of crm-forms.tsx.
-import {useMemo,useState,type ReactNode} from 'react';
-import {CalendarDays,Check,ClipboardList,Clock3,ExternalLink,Phone,Plus,Search,BellRing,UserRound,type LucideIcon} from 'lucide-react';
+import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
+import {CalendarDays,Check,ChevronLeft,ChevronRight,ClipboardList,Clock3,ExternalLink,Phone,Plus,Search,BellRing,UserRound,type LucideIcon} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import type {State} from '../lib/model';
 import {activeStage,normalizePhone,paidDate,shiftDay,stageNames,type Crm,type Entry,type Lead,type Person,type Stage,type Task,type Visit} from '../lib/crm-data';
@@ -54,16 +54,49 @@ function DealCard({x,l,f}:{x:Ctx;l:Lead;f:Facts}){
  </button>;
 }
 /** The deals board: a column a stage, as the clinic's «Амбулатория» board */
+/** A board of columns in one row that moves sideways, as the clinic's boards do: arrows at the edges (a press — one column,
+ *  held — on and on), pulling the free space, Shift + wheel; the wheel over a column scrolls its cards; a carried card
+ *  near an edge moves the board under it. The page itself never scrolls sideways — only this box. */
+export function BoardScroll({className,label,children}:{className:string;label?:string;children:ReactNode}){
+ const {tr}=useInterface(),ref=useRef<HTMLDivElement>(null),[edge,setEdge]=useState({left:false,right:false});
+ const update=useCallback(()=>{const el=ref.current;if(el)setEdge({left:el.scrollLeft>2,right:el.scrollLeft+el.clientWidth<el.scrollWidth-2})},[]);
+ useEffect(()=>{const el=ref.current;if(!el)return;update();
+  const ro=typeof ResizeObserver==='undefined'?null:new ResizeObserver(update);if(ro){ro.observe(el);for(const c of Array.from(el.children))ro.observe(c)}
+  el.addEventListener('scroll',update,{passive:true});window.addEventListener('resize',update);
+  const scrolls=(n:HTMLElement)=>{const oy=getComputedStyle(n).overflowY;return (oy==='auto'||oy==='scroll')&&n.scrollHeight>n.clientHeight+1};
+  const wheel=(e:WheelEvent)=>{if(e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+   const t=e.target as HTMLElement,col=Array.from(el.children).find(c=>c.contains(t));
+   if(col&&!e.shiftKey){for(let n:HTMLElement|null=t;n&&n!==col;n=n.parentElement)if(scrolls(n))return;
+    const list=Array.from(col.querySelectorAll<HTMLElement>('*')).find(scrolls);if(list){e.preventDefault();list.scrollTop+=e.deltaY}return}
+   if(!e.shiftKey||el.scrollWidth<=el.clientWidth)return;e.preventDefault();el.scrollLeft+=e.deltaY};
+  el.addEventListener('wheel',wheel,{passive:false});
+  return ()=>{ro?.disconnect();el.removeEventListener('scroll',update);el.removeEventListener('wheel',wheel);window.removeEventListener('resize',update)}},[update]);
+ const go=(dir:number)=>{const el=ref.current;if(!el)return;const first=el.children[0] as HTMLElement|undefined;el.scrollBy({left:dir*Math.max((first?.offsetWidth??260)+10,el.clientWidth/3),behavior:'smooth'})};
+ const hold=useRef<number|null>(null),stop=()=>{if(hold.current!==null)window.clearInterval(hold.current);hold.current=null};
+ const press=(dir:number)=>{go(dir);stop();let ticks=0;hold.current=window.setInterval(()=>{if(++ticks>20)ref.current?.scrollBy({left:dir*28})},16)};
+ useEffect(()=>stop,[]);
+ const down=(e:React.MouseEvent)=>{const el=ref.current;if(!el||e.button!==0||(e.target as HTMLElement).closest('[draggable="true"],button,a,input,select,textarea,label'))return;
+  const from={x:e.clientX,left:el.scrollLeft};let moved=false;
+  const move=(ev:MouseEvent)=>{const dx=ev.clientX-from.x;if(Math.abs(dx)>3)moved=true;if(moved){el.scrollLeft=from.left-dx;ev.preventDefault()}};
+  const up=()=>{document.body.style.cursor='';window.removeEventListener('mousemove',move);window.removeEventListener('mouseup',up)};
+  document.body.style.cursor='grabbing';window.addEventListener('mousemove',move);window.addEventListener('mouseup',up)};
+ const over=(e:React.DragEvent)=>{const el=ref.current;if(!el)return;const r=el.getBoundingClientRect(),zone=90;
+  if(e.clientX<r.left+zone)el.scrollLeft-=Math.ceil((r.left+zone-e.clientX)/zone*24);else if(e.clientX>r.right-zone)el.scrollLeft+=Math.ceil((e.clientX-(r.right-zone))/zone*24)};
+ const arrow=(dir:number,show:boolean)=>show&&<button type="button" className={'bs-arrow '+(dir<0?'left':'right')} aria-label={tr(dir<0?'Прокрутить влево':'Прокрутить вправо')} title={tr(dir<0?'Влево (зажмите — дальше)':'Вправо (зажмите — дальше)')}
+  onMouseDown={e=>{e.preventDefault();press(dir)}} onMouseUp={stop} onMouseLeave={stop} onTouchStart={()=>press(dir)} onTouchEnd={stop} onKeyDown={e=>{if(e.key==='Enter'||e.key===' ')go(dir)}}>{dir<0?<ChevronLeft size={22}/>:<ChevronRight size={22}/>}</button>;
+ return <div className="bs-wrap">{arrow(-1,edge.left)}<div ref={ref} className={'bs-scroll '+className} aria-label={label} onMouseDown={down} onDragOver={over}>{children}</div>{arrow(1,edge.right)}</div>;
+}
+
 export function DealBoard({x,leads,shown,facts,move,create}:{x:Ctx;leads:Lead[];shown:Stage[];facts:Map<string,Facts>;move:(l:Lead,st:Stage)=>void;create?:()=>void}){
  const {tr}=useInterface();
- return <div className="crm-board fb-board" aria-label={tr('Этапы заявок')}>{shown.map(st=>{
+ return <BoardScroll className="fb-board" label={tr('Этапы заявок')}>{shown.map(st=>{
   const list=leads.filter(l=>l.stage===st),bare=activeStage(st)?list.filter(l=>!x.tasks.some(t=>t.leadId===l.id)).length:0;
   return <section key={st} className={'crm-column fb-col st-'+st} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const l=x.owned.find(l=>l.id===e.dataTransfer.getData('text/plain'));if(l)move(l,st)}}>
    <header><i/><h3>{tr(stageNames[st])}</h3><small>{list.length}</small></header><p className="fb-hint">{tr(stageHint[st])}</p>
    {!!bare&&<p className="fb-bare"><BellRing size={13}/>{tr('без задачи')}<b>{bare}</b></p>}
    {st==='fresh'&&create&&<button className="fb-add" onClick={create}><Plus size={14}/>{tr('Сделка')}</button>}
    <div className="fb-cards">{list.map(l=><DealCard key={l.id} x={x} l={l} f={facts.get(l.id)!}/>)}{!list.length&&<p className="crm-col-empty">{tr('Пусто')}</p>}</div>
-  </section>})}</div>;
+  </section>})}</BoardScroll>;
 }
 
 const taskKind=(label:string):[string,LucideIcon,string]=>/^(Перезвонить|Связаться|Позвонить)/.test(label)?['Связаться',Phone,'green']:/визит/i.test(label)?['Визит',CalendarDays,'blue']:['Задача',ClipboardList,'violet'];
@@ -86,7 +119,7 @@ export function TaskBoard({x,done}:{x:Ctx;done:(l:Lead,t:Task)=>void}){
    <span className="fb-pill red"><BellRing size={13}/>{tr('Просроченные')}: {list.filter(cols[0][2]).length}</span><span className="fb-pill amber">{tr('Сегодня')}: {list.filter(cols[1][2]).length}</span>
    <div className="crm-search"><Search size={16}/><input aria-label={tr('Поиск задачи')} placeholder={tr('Ф.И.О., телефон или задача')} value={q} onChange={e=>setQ(e.target.value)}/></div>
    <Seg value={who} set={setWho} items={[['all','Все'],['mine','Мои']]}/><Seg value={mode} set={setMode} items={[['cols','По срокам'],['list','Список']]}/></Head>
-  {mode==='cols'?<div className="tb-board">{cols.map(([id,label,test])=>{const mine=list.filter(test);return <section key={id} className={'tb-col '+id}><header><h3>{tr(label)}</h3><small>{mine.length}</small></header><div className="fb-cards">{mine.map(card)}{!mine.length&&<p className="crm-col-empty"><Check size={18}/><br/>{tr('нет задач')}</p>}</div></section>})}</div>
+  {mode==='cols'?<BoardScroll className="tb-board">{cols.map(([id,label,test])=>{const mine=list.filter(test);return <section key={id} className={'tb-col '+id}><header><h3>{tr(label)}</h3><small>{mine.length}</small></header><div className="fb-cards">{mine.map(card)}{!mine.length&&<p className="crm-col-empty"><Check size={18}/><br/>{tr('нет задач')}</p>}</div></section>})}</BoardScroll>
   :<div className="tablewrap fb-table"><table><thead><tr>{['Срок','Задача','Сделка','Телефон','Ответственный',''].map(h=><th key={h}>{tr(h)}</th>)}</tr></thead><tbody>{list.map(t=>{const l=lead(t);return <tr key={t.id}><td data-label={tr('Срок')} className={t.due<x.now?'crm-late':''}>{x.stamp(t.due)}</td><td data-label={tr('Задача')}>{callText(tr,t.label)}</td><td data-label={tr('Сделка')}><button className="textbtn" onClick={()=>x.open(l.id)}>{l.name||l.parent||l.phone}</button></td><td data-label={tr('Телефон')}>{l.phone}</td><td data-label={tr('Ответственный')}>{x.name(t.owner)}</td><td>{x.canEdit(l)&&<button disabled={x.busy} onClick={()=>done(l,t)}>{tr('Выполнено')}</button>}</td></tr>})}</tbody></table>{!list.length&&<p className="crm-empty">{tr('Задач по этому фильтру нет')}</p>}</div>}</section>;
 }
 

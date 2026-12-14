@@ -67,12 +67,6 @@
 /* the sections of a module wrap instead of scrolling sideways */
 .crm-tabs{flex-wrap:wrap;overflow-x:visible}
 /* the stages of the CRM stand in rows that fit the screen: no sideways scroll */
-.crm-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible;align-items:start;scroll-snap-type:none}
-.crm-board .crm-column{flex:none;min-width:0}.crm-board .crm-column header{min-width:0}.crm-board .crm-column h3{min-width:0;overflow-wrap:anywhere}.crm-board .crm-column header small{flex:none}
-.crm-board .crm-card{min-width:0;overflow-wrap:anywhere}.crm-board .crm-card *{min-width:0;max-width:100%;overflow-wrap:anywhere}
-@media (min-width:1680px){.crm-board{grid-template-columns:repeat(8,minmax(0,1fr))}.crm-board .crm-column h3{font-size:13px}}
-@media (max-width:900px){.crm-board{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-board .crm-column{min-height:0}}
-@media (max-width:430px){.crm-board{grid-template-columns:1fr}}
 /* narrow screens: a call is a card, not a table row */
 @media (max-width:1000px){
  .calls-page .tablewrap{overflow:visible}

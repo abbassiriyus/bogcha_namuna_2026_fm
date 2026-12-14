@@ -2,16 +2,18 @@
 // «Аудио-аналитика»: the calls of the kindergarten's telephone, their recordings, what the AI heard and how it graded the talk.
 // The data comes from the calls service (/api/calls/*), not from the kindergarten's base.
 import {useCallback,useEffect,useRef,useState,type ReactNode} from 'react';
-import {AudioLines,Check,PhoneIncoming,PhoneMissed,PhoneOutgoing,RefreshCw,Search,Settings2,TriangleAlert,Upload,UserPlus,Star} from 'lucide-react';
+import {AudioLines,Check,PhoneIncoming,PhoneMissed,PhoneOutgoing,RefreshCw,Search,Settings2,TriangleAlert,Upload,UserPlus,Star,ChartNoAxesColumn,Gauge,TrendingUp,Users,type LucideIcon} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import type {Row,State} from '../lib/model';
 import {mayRead,type Viewer} from '../lib/roles';
 import {directory,ownerKey,shiftDay} from '../lib/crm-data';
 import {SalesDialog} from './crm-forms';
+import {CrmMenu,Head,type MenuItem} from './crm-views';
 import callsUzbek from '../lib/calls-uz.json';
 
-type Tab='overview'|'calls'|'missed'|'complaints'|'settings';
-const tabs=[['overview','Обзор',AudioLines],['calls','Звонки',PhoneIncoming],['missed','Пропущенные',PhoneMissed],['complaints','Жалобы',TriangleAlert],['settings','Настройки',Settings2]] as const;
+type Tab='overview'|'analytics'|'demand'|'staff'|'calls'|'missed'|'complaints'|'settings';
+const about:Record<Tab,[string,string]>={overview:['Обзор','Звонки за период и то, что требует внимания'],analytics:['Аналитика','Нагрузка по дням и часам, кто звонит и чем заканчивается разговор'],demand:['Спрос','О чём спрашивают родители и чего им не хватает'],staff:['Сотрудники','Оценки разговоров по критериям и по сотрудникам'],
+ calls:['Звонки','Все звонки с записью и разбором'],missed:['Пропущенные','Родителю ещё не перезвонили'],complaints:['Жалобы','Разговоры с недовольством родителей'],settings:['Настройки','Станция, ключи и правила разбора']};
 // validated for a white surface (dataviz validator): incoming · missed · outgoing
 const C={in:'#0091bd',missed:'#e0701a',out:'#6a4ce2'};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -193,31 +195,43 @@ export function CallsDesk({s,viewer,demo,say,openLead}:{s:State;viewer:Viewer;de
  const {tr}=useInterface(),admin=viewer.kind==='admin',t=today();
  const [tab,setTab]=useState<Tab>('overview'),[range,setRange]=useState({from:t.slice(0,8)+'01',to:t}),[dir,setDir]=useState(''),[status,setStatus]=useState(''),[q,setQ]=useState(''),[type,setType]=useState(''),[card,setCard]=useState(''),[tick,setTick]=useState(0);
  const span='from='+range.from+'&to='+range.to;
- const stats=useLoad(demo||tab!=='overview'?null:'stats?'+span+'&t='+tick);
- const list=useLoad(demo||tab==='overview'||tab==='settings'?null:'list?'+span+(tab==='missed'?'&status=open':tab==='complaints'?'&complaint=1':(dir?'&dir='+dir:'')+(status?'&status='+status:'')+(type?'&type='+type:'')+(q.replace(/\D/g,'').length>=3?'&q='+q.replace(/\D/g,''):''))+'&t='+tick);
+ const stats=useLoad(demo?null:'stats?'+span+'&t='+tick);
+ const list=useLoad(demo||!(tab==='calls'||tab==='missed'||tab==='complaints')?null:'list?'+span+(tab==='missed'?'&status=open':tab==='complaints'?'&complaint=1':(dir?'&dir='+dir:'')+(status?'&status='+status:'')+(type?'&type='+type:'')+(q.replace(/\D/g,'').length>=3?'&q='+q.replace(/\D/g,''):''))+'&t='+tick);
  const refresh=()=>setTick(x=>x+1),T=stats.data?.totals,names=stats.data?.names;
- const shown=tabs.filter(([id])=>id!=='settings'||admin);
+ const menu:MenuItem[]=([['overview','Обзор',Gauge,'blue'],['analytics','Аналитика',ChartNoAxesColumn,'violet'],['demand','Спрос',TrendingUp,'teal'],['staff','Сотрудники',Users,'amber'],['calls','Звонки',PhoneIncoming,'green'],['missed','Пропущенные',PhoneMissed,'red',T?.missedOpen],['complaints','Жалобы',TriangleAlert,'red',T?.complaints],['settings','Настройки',Settings2,'blue']] as [Tab,string,LucideIcon,string,number?][]).filter(m=>m[0]!=='settings'||admin).map(([id,label,icon,tone,badge])=>({id,label,icon,tone,badge}));
+ const figures=tab==='overview'||tab==='analytics'||tab==='demand'||tab==='staff';
  const jump=(next:Tab,st='',ty='')=>{setTab(next);setStatus(st);setType(ty);setDir('')};
- return <div className="crm-page calls-page"><div className="pagehead crm-heading"><div><h1>{tr('Аудио-аналитика')}</h1><p>{tr('Звонки, записи разговоров, оценки сотрудников и спрос родителей')}</p></div><div className="actions"><button onClick={refresh} title={tr('Обновить')}><RefreshCw size={16}/><span className="crm-optional">{tr('Обновить')}</span></button></div></div>
-  <div className="crm-tabs" role="navigation" aria-label={tr('Разделы аудио-аналитики')}>{shown.map(([id,label,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>jump(id)}><Icon size={17}/>{tr(label)}</button>)}</div>
+ return <div className="crm-page calls-page crm-shell"><CrmMenu items={menu} value={tab} pick={id=>jump(id as Tab)}/><div className="crm-main">
+  <Head icon={menu.find(m=>m.id===tab)?.icon??AudioLines} title={about[tab][0]} note={tr(about[tab][1])}>{!demo&&tab!=='settings'&&<Period from={range.from} to={range.to} set={(from,to)=>setRange({from,to})}/>}<button onClick={refresh} title={tr('Обновить')} aria-label={tr('Обновить')}><RefreshCw size={16}/></button></Head>
   {demo?<div className="crm-empty"><AudioLines size={28}/><div><h3>{tr('В демонстрации звонков нет')}</h3><p>{tr('Звонки появляются в рабочей базе после подключения телефонной станции.')}</p></div></div>:<>
-  {tab!=='settings'&&<Period from={range.from} to={range.to} set={(from,to)=>setRange({from,to})}/>}
-  {tab==='overview'&&<>{stats.error&&<p className="crm-error" role="alert">{tr(stats.error)}</p>}{!stats.data&&!stats.error&&<p className="call-muted">{tr('Загрузка…')}</p>}
-   {T&&<><div className="crm-metrics call-metrics">{([
-    ['Всего звонков',T.total,AudioLines,'navy','',()=>jump('calls')],
-    ['Входящие',T.in,PhoneIncoming,'cyan',T.avgWait!==null?tr('ответ через')+' '+T.avgWait+' '+tr('сек.'):'',()=>{jump('calls');setDir('in')}],
-    ['Пропущенные',T.missed,PhoneMissed,'orange',T.missedOpen?tr('не перезвонили')+': '+T.missedOpen:T.missed?tr('всем перезвонили'):'',()=>jump('missed')],
-    ['Исходящие',T.out,PhoneOutgoing,'navy',T.noanswer?tr('без ответа')+': '+T.noanswer:'',()=>{jump('calls');setDir('out')}],
-    ['Средняя оценка',T.avgScore===null?'—':T.avgScore,Star,'green',T.analysed?tr('разобрано')+': '+T.analysed:'',()=>jump('calls','answered')],
-    ['Новые заявки из звонков',T.newLeads,UserPlus,'cyan',T.complaints?tr('жалоб')+': '+T.complaints:'',()=>jump('calls')],
-   ] as const).map(([label,n,Icon,color,sub,fn])=><button key={label} className={'crm-metric '+color} onClick={fn}><span className="crm-metric-icon"><Icon size={20}/></span><span><small>{tr(label)}</small><strong>{n}</strong>{sub&&<em>{sub}</em>}</span></button>)}</div>
-   <div className="call-panels"><Days days={stats.data.days}/><Hours hours={stats.data.hours}/>
-    <Bars title="Кто звонит" rows={stats.data.types}/><Bars title="Чем закончился разговор" rows={stats.data.results}/>
-    <Bars title="О чём спрашивают" rows={stats.data.topics}/><Bars title="Почему не договорились" rows={stats.data.objections}/>
-    <Bars title="Откуда узнали о саде" rows={stats.data.sources}/>
-    <article className="call-panel"><h3>{tr('Спросили, а у нас этого нет')}</h3>{stats.data.missing.length?<div className="call-bars">{sameNames(stats.data.missing).map((m:Row,_i:number,all:Row[])=><div key={m.name} title={m.quotes.join(' · ')}><span>{tr(m.name)}</span><i><b style={{width:Math.max(2,m.n*100/all[0].n)+'%'}}/></i><em>{m.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article>
-    <article className="call-panel wide"><h3>{tr('Средняя оценка по критериям (из 10)')}</h3><div className="call-criteria two">{stats.data.criteria.map((x:Row)=><div key={x.key}><span>{tr(x.name)}</span><i><b style={{width:(x.avg??0)*10+'%'}} className={x.avg===null?'':scoreTone(x.avg*10)}/></i><em>{x.avg===null?'—':x.avg}</em></div>)}</div></article>
-    <article className="call-panel wide"><h3>{tr('Сотрудники')}</h3><Operators rows={stats.data.operators} s={s}/></article></div></>}</>}
+  {figures&&stats.error&&<p className="crm-error" role="alert">{tr(stats.error)}</p>}{figures&&!stats.data&&!stats.error&&<p className="call-muted">{tr('Загрузка…')}</p>}
+  {tab==='overview'&&T&&(()=>{
+   const inOk=T.in-T.missed,outOk=T.out-T.noanswer,share=(n:number)=>T.total?n*100/T.total:0,results:Row[]=stats.data.results,top=Math.max(1,...results.map(r=>r.n));
+   const parts:[string,number,string,string,()=>void][]=[
+    ['Входящие',inOk,'in',T.avgWait!==null?tr('ответ через')+' '+T.avgWait+' '+tr('сек.'):tr('состоялся разговор'),()=>{jump('calls','answered');setDir('in')}],
+    ['Пропущенные',T.missed,'missed',T.missedOpen?tr('не перезвонили')+': '+T.missedOpen:tr('всем перезвонили'),()=>jump('calls','missed')],
+    ['Исходящие',outOk,'out',tr('состоялся разговор'),()=>{jump('calls','answered');setDir('out')}],
+    ['Без ответа',T.noanswer,'none',tr('мы звонили — не ответили'),()=>jump('calls','noanswer')],
+    ['Разобрано',T.analysed,'ai',tr('средняя оценка')+': '+(T.avgScore??'—'),()=>jump('calls','answered')]];
+   const alerts:[string,number,string,string,()=>void][]=[
+    ['Пропущенные без перезвона',T.missedOpen,'родителю ещё не перезвонили','red',()=>jump('missed')],
+    ['Жалобы за период',T.complaints,'разговоры с недовольством','amber',()=>jump('complaints')],
+    ['Без ответа',T.noanswer,'мы звонили — не ответили','blue',()=>jump('calls','noanswer')],
+    ['Не разобрано',Math.max(0,inOk+outOk-T.analysed),'разговоры без разбора','gray',()=>jump('calls','answered')]];
+   return <><div className="ca-over"><article className="call-panel ca-calls"><h3><PhoneIncoming size={16}/>{tr('Звонки')}</h3>
+     <p className="ca-total"><strong>{T.total}</strong>{tr('звонков')}<span>↓ {T.in} {tr('входящих')} · ↑ {T.out} {tr('исходящих')} · {tr('ответили на')} <b>{T.in?Math.round(inOk*100/T.in):0}%</b> {tr('входящих')}</span></p>
+     <div className="ca-bar" aria-hidden="true">{parts.slice(0,4).map(([label,n,kind])=>n>0&&<i key={label} className={kind} style={{width:share(n)+'%'}}/>)}</div>
+     <div className="ca-parts">{parts.map(([label,n,kind,sub,fn])=><button key={label} className={kind} onClick={fn}><small><i/>{tr(label)}</small><strong>{n}{kind!=='ai'&&<em>{Math.round(share(n))}%</em>}</strong><span>{sub}</span></button>)}</div></article>
+    <article className="ca-hero"><small>{tr('Итог звонков')}</small><strong>{T.newLeads}</strong><span>{tr('новых заявок из звонков')}</span>
+     <div className="ca-hero-box"><small>{tr('Средняя оценка')}</small><b>{T.avgScore??'—'}</b><span>{tr('разобрано')}: {T.analysed}</span></div>
+     {results.slice(0,4).map(r=><div key={r.key??r.name} className="ca-hero-line"><span>{tr(r.name)}</span><b>{r.n}</b><i><u style={{width:r.n*100/top+'%'}}/></i></div>)}</article></div>
+    <article className="call-panel ca-alert"><h3><TriangleAlert size={16}/>{tr('Требует внимания')}</h3><div className="ca-alerts">{alerts.map(([label,n,note,tone,fn])=><button key={label} className={n?tone:'ok'} onClick={fn}><small>{tr(label)}</small><strong>{n}</strong><span>{tr(note)}</span></button>)}</div></article>
+    <div className="call-panels"><Days days={stats.data.days}/></div></>})()}
+  {tab==='analytics'&&stats.data&&<div className="call-panels ca-pair"><Days days={stats.data.days}/><Hours hours={stats.data.hours}/><Bars title="Кто звонит" rows={stats.data.types}/><Bars title="Чем закончился разговор" rows={stats.data.results}/></div>}
+  {tab==='demand'&&stats.data&&<div className="call-panels"><Bars title="О чём спрашивают" rows={stats.data.topics}/><Bars title="Почему не договорились" rows={stats.data.objections}/><Bars title="Откуда узнали о саде" rows={stats.data.sources}/>
+    <article className="call-panel"><h3>{tr('Спросили, а у нас этого нет')}</h3>{stats.data.missing.length?<div className="call-bars">{sameNames(stats.data.missing).map((m:Row,_i:number,all:Row[])=><div key={m.name} title={m.quotes.join(' · ')}><span>{tr(m.name)}</span><i><b style={{width:Math.max(2,m.n*100/all[0].n)+'%'}}/></i><em>{m.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article></div>}
+  {tab==='staff'&&stats.data&&<div className="call-panels"><article className="call-panel wide"><h3>{tr('Средняя оценка по критериям (из 10)')}</h3><div className="call-criteria two">{stats.data.criteria.map((x:Row)=><div key={x.key}><span>{tr(x.name)}</span><i><b style={{width:(x.avg??0)*10+'%'}} className={x.avg===null?'':scoreTone(x.avg*10)}/></i><em>{x.avg===null?'—':x.avg}</em></div>)}</div></article>
+    <article className="call-panel wide"><h3>{tr('Сотрудники')}</h3><Operators rows={stats.data.operators} s={s}/></article></div>}
   {tab==='calls'&&<><div className="crm-searchbar call-filters"><div className="crm-search"><Search size={17}/><input aria-label={tr('Поиск по номеру')} placeholder={tr('Номер телефона')} value={q} onChange={e=>setQ(e.target.value)}/></div>
     <select aria-label={tr('Направление')} value={dir} onChange={e=>setDir(e.target.value)}><option value="">{tr('Все звонки')}</option><option value="in">{tr('Входящие')}</option><option value="out">{tr('Исходящие')}</option></select>
     <select aria-label={tr('Состояние')} value={status} onChange={e=>setStatus(e.target.value)}><option value="">{tr('Любой итог')}</option><option value="answered">{tr('Состоялся разговор')}</option><option value="missed">{tr('Пропущенные')}</option><option value="noanswer">{tr('Без ответа')}</option></select>
@@ -228,7 +242,7 @@ export function CallsDesk({s,viewer,demo,say,openLead}:{s:State;viewer:Viewer;de
    {list.data&&<CallTable rows={list.data.rows} s={s} open={setCard} extra={tab==='complaints'?c=><><b className={c.complaint==='heavy'?'bad':''}>{tr(c.complaint==='heavy'?'Серьёзная жалоба':'Недовольство')}</b> · {c.summary}{!c.listened&&<small> {tr('не прослушано')}</small>}</>:undefined}/>}</>}
   {tab==='settings'&&admin&&<Settings s={s} say={say}/>}</>}
   {card&&<CallCard id={card} s={s} viewer={viewer} onClose={()=>setCard('')} changed={refresh} openLead={mayRead(viewer,'crm')||admin?id=>{setCard('');openLead(id)}:undefined}/>}
- </div>;
+ </div></div>;
 }
 function Operators({rows,s}:{rows:Row[];s:State}){
  const {tr}=useInterface(),{who}=useNames(s);
