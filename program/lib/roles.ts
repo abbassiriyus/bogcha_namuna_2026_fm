@@ -93,6 +93,8 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'attendance': case 'arrival': return mayAdd(viewer,'attendance');
     // moving a child to another group: whoever may add children (the manager), without editing the rest of the card
     case 'moveGroup': return mayAdd(viewer,'children');
+    // the number of places in a group: the same people; its name, age and teacher stay with those who edit groups
+    case 'groupSeats': return mayWrite(viewer,'groups')||mayAdd(viewer,'children');
     // the cashier takes payments without the rest of the finance section
     case 'ledger': if(payload.type==='payment'&&mayWrite(viewer,'cash'))return true; section=ledgerSection(payload.type); break;
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;

@@ -433,6 +433,12 @@ export function reduce(input:State, action:Row, actor:string):State {
   const seats=s.children.filter(c=>c.groupId===g!.id&&c.status==='Посещает').length+coming.filter(c=>c.status==='Посещает').length;
   requireThat(seats<=g!.capacity,'В группе нет свободных мест');
   for(const c of coming)c.groupId=g!.id;
+ }else if(type==='groupSeats'){
+  // how many children a group takes; never fewer than already attend it
+  const g=s.groups.find(x=>x.id===p.groupId);requireThat(Boolean(g),'Выберите группу');
+  requireThat(Number.isInteger(p.capacity)&&p.capacity>0&&p.capacity<=500,'Укажите количество мест от 1 до 500');
+  requireThat(p.capacity>=s.children.filter(c=>c.groupId===g!.id&&c.status==='Посещает').length,'Мест не может быть меньше, чем детей в группе');
+  g!.capacity=p.capacity;
  }else if(type==='staffTime'){
   // an employee's day: when they came and left, or why not (ill, on leave, day off); everything empty removes the day
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);

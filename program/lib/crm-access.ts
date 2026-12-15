@@ -68,6 +68,7 @@ export function scopedCoreAllowed(s:State,v:Viewer,action:Row){
   const existing=s[p.entity==='children'?'children':'groups'].find(x=>x.id===p.row?.id);
   return p.entity==='groups'?Boolean(existing&&allowed.has(existing.id)):allowed.has(p.row?.groupId)&&(!existing||allowed.has(existing.groupId));
  }
+ if(action.type==='groupSeats')return allowed.has(p.groupId);
  if(action.type==='arrival')return allowed.has(s.children.find(k=>k.id===p.childId)?.groupId);
  if(action.type==='health')return Array.isArray(p.rows)&&p.rows.every((r:Row)=>allowed.has(s.children.find(k=>k.id===r?.childId)?.groupId));
  return true;
