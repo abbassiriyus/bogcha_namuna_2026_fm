@@ -19,6 +19,7 @@ import { ChildPickerField } from '../components/child-picker-field';
 import { ProductGroupField } from '../components/product-group-field';
 import { Warehouse, warehouseText } from '../components/warehouse';
 import { UpdateNotice } from '../components/update-notice';
+import { NumberGuard } from '../components/number-guard';
 import { UsagePanel } from '../components/usage';
 import { ReportBuilder, LeftChildren } from '../components/report-builder';
 import { HealthPage } from '../components/health';
@@ -44,7 +45,7 @@ function download(name:string,body:BlobPart,type='text/csv;charset=utf-8'){const
 const openingLine=(childId:string,kind:string,amount:number,date:string,note:string)=>({type:kind==='debt'?'charge':'credit',childId,amount,date,method:'',category:'Начальный остаток',note:note.trim()||(kind==='debt'?'Начальный остаток: долг':'Начальный остаток: аванс')});
 function csv(rows:any[][]){return '\uFEFF'+rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"').join(';')).join('\r\n');}
 function initials(name:string){return name.split(' ').slice(0,2).map(x=>x[0]).join('');}
-export default function App(){return <LanguageProvider><UpdateNotice/><NurseryApp/></LanguageProvider>}
+export default function App(){return <LanguageProvider><UpdateNotice/><NumberGuard/><NurseryApp/></LanguageProvider>}
 function NurseryApp(){
  const {language,locale,money,short,tr,note}=useInterface();
  const [records,setS]=useState<State>(empty()),[version,setVersion]=useState(0),[demoRecords,setDemoRecords]=useState<State|null>(null),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[requestedPage,setPage]=useState('start'),[focusLead,setFocusLead]=useState(''),[date,setDate]=useState(today()),[month,setMonth]=useState(today().slice(0,7)),[group,setGroup]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('Все'),[movePick,setMovePick]=useState<Map<string,string>>(new Map()),[modals,setModals]=useState<Row[]>([]),[toast,setToast]=useState(''),[error,setError]=useState(''),[mobile,setMobile]=useState(false),[crmJump,setCrmJump]=useState({tab:'',n:0});

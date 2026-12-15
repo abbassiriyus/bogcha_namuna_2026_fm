@@ -251,3 +251,7 @@ th.pickcol,td.pickcol{width:34px;padding-right:0}
 .groupseats{display:inline-flex;align-items:center;gap:6px}
 .groupseats .iconbtn{width:32px;height:32px;min-height:0;flex:none}
 .seatsnow{margin:0;color:var(--muted)}
+
+/* a sum is typed: no small arrows that change it by one (components/number-guard.tsx) */
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
