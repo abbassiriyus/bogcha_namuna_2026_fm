@@ -27,7 +27,7 @@ export function UpdateNotice() {
         if (typeof status.version !== 'string' || !status.version) return;
         if (!loaded.current) { loaded.current = status.version; return; }
         if (status.version === loaded.current || status.updating === true) return;
-        const typing = document.querySelector('.overlay, [role="dialog"]') !== null;
+        const typing = document.querySelector('.overlay, [role="dialog"], dialog[open], [data-unsaved]') !== null;
         if (typing) setFresh(true); else window.location.reload();
       } catch { /* The server restarts for a few seconds during an update; the next round asks again. */ }
     }

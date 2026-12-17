@@ -1,4 +1,8 @@
 {
+  "Нет связи с сервером, подключаемся снова…": "Server bilan aloqa yo‘q, qayta ulanmoqdamiz…",
+  "Ещё не сохранено отметок": "Hali saqlanmagan belgilar",
+  "Войдите снова: последние отметки не сохранены": "Qaytadan kiring: oxirgi belgilar saqlanmadi",
+  "Не удалось сохранить": "Saqlab bo‘lmadi",
   "Роли и права": "Rollar va huquqlar",
   "Роли": "Rollar",
   "Доступ сотрудников": "Xodimlar kirishi",

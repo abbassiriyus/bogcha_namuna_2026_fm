@@ -19,6 +19,7 @@ import { ChildPickerField } from '../components/child-picker-field';
 import { ProductGroupField } from '../components/product-group-field';
 import { Warehouse, warehouseText } from '../components/warehouse';
 import { UpdateNotice } from '../components/update-notice';
+import { isMark, markStored, withMarks, type MarkAction } from '../lib/mark-queue';
 import { NumberGuard } from '../components/number-guard';
 import { UsagePanel } from '../components/usage';
 import { ReportBuilder, LeftChildren } from '../components/report-builder';
@@ -63,6 +64,9 @@ function NurseryApp(){
  const [account,setAccount]=useState<Viewer>(noAccess),[httpStatus,setHttpStatus]=useState(0),[demoRole,setDemoRole]=useState('');
  const accountSignature=useRef('');
  const demoMode=demoRecords!==null;
+ // attendance marks that wait for the server: shown at once, sent one after another, kept when the connection drops
+ const waiting=useRef<MarkAction[]>([]),sending=useRef(false),running=useRef(false),latest=useRef<State>(records);
+ const [marks,setMarks]=useState<MarkAction[]>([]),[lostLink,setLostLink]=useState(false);
  const latestRead=useRef(0);
  const selectedDemoRole=demoRecords?.access?.roles.find(r=>r.id===demoRole);
  const viewer=demoRecords?(selectedDemoRole?roleViewer(selectedDemoRole,'Демо-сотрудник',demoRole==='demo-sales'?'s1':'s0',demoRole==='demo-educator'?[demoRecords!.groups[0].id]:undefined):administrator()):account;
@@ -71,18 +75,18 @@ function NurseryApp(){
  const modules=modulesFor(viewer),landing=modules.length>1?'start':modulePage[modules[0]??'manage'];
  const page=requestedPage!=='start'&&mayOpen(viewer,requestedPage)?requestedPage:landing;shownPage.current=page;
  const s=useMemo(()=>{
-  if(!demoRecords)return records;
+  if(!demoRecords)return withMarks(records,marks);
   const visible=visibleState(demoRecords,selectedDemoRole?roleViewer(selectedDemoRole,'Демо-сотрудник',demoRole==='demo-sales'?'s1':'s0',demoRole==='demo-educator'?[demoRecords!.groups[0].id]:undefined):administrator());
   return language==='uz'?uzbekDemoView(visible):visible;
- },[demoRecords,language,records,selectedDemoRole]);
+ },[demoRecords,language,records,marks,selectedDemoRole]);
  function accept(data:{state:State;version:number;viewer:Viewer}){
   const signature=JSON.stringify(data.viewer);
   if(accountSignature.current!==signature){setModal(null);}
-  accountSignature.current=signature;versionNow.current=data.version;setAccount(data.viewer);setS(data.state);setVersion(data.version);setError('');setHttpStatus(200);
+  accountSignature.current=signature;versionNow.current=data.version;setAccount(data.viewer);latest.current=data.state;setS(data.state);setVersion(data.version);setError('');setHttpStatus(200);setLostLink(false);
  }
  const say=(text:string)=>{setToast(text);setTimeout(()=>setToast(''),4000);};
  async function load(){
-  const request=++latestRead.current;
+  const request=++latestRead.current;let refused=false;
   try {
    // a request that hangs (bad connection) ends after 25 s with a message and the «Повторить» button
    const control=typeof AbortController==='function'?new AbortController():undefined,timer=setTimeout(()=>control?.abort(),25000);
@@ -92,15 +96,18 @@ function NurseryApp(){
    finally{clearTimeout(timer);}
    const d=await r.json().catch(()=>({})) as any;
    if(request!==latestRead.current)return;
-   if(!r.ok||!d.viewer){setHttpStatus(r.status);throw new Error(d.error||'Не удалось открыть рабочую базу');}
+   if(!r.ok||!d.viewer){refused=[401,403].includes(r.status);setHttpStatus(r.status);throw new Error(d.error||'Не удалось открыть рабочую базу');}
    accept(d);
-  }catch(e){if(request===latestRead.current){setAccount(noAccess());setS(empty());setVersion(0);setModal(null);accountSignature.current='';setError((e as Error).message);}}
+  }catch(e){if(request===latestRead.current){
+   // one refresh that did not come through must not wipe the screen somebody works on: what is shown stays, the next round asks again
+   if(!refused&&accountSignature.current){setLostLink(true);return;}
+   setAccount(noAccess());setS(empty());setVersion(0);setModal(null);accountSignature.current='';setError((e as Error).message);}}
   finally{if(request===latestRead.current)setReady(true);}
  }
  function switchMode(){
   setModal(null);setDemoRole('');setMethodFilter('');setGroup('');setQuery('');setFilter('Все');
   if(demoMode){
-   setDemoRecords(null);setAccount(noAccess());setS(empty());setVersion(0);setError('');setReady(false);
+   setDemoRecords(null);accountSignature.current='';setAccount(noAccess());setS(empty());setVersion(0);setError('');setReady(false);
   }else setDemoRecords(demoWithRoles());
  }
  useEffect(()=>{
@@ -151,14 +158,61 @@ function NurseryApp(){
   if(url.hash!==hash){url.hash=hash;window.history.pushState({...(window.history.state||{}),namunaNav:true,namunaModal:0},'',url);}
   setPage(p);setMethodFilter('');setQuery('');setFilter('Все');setMobile(false);
  }
+ function setWaiting(next:MarkAction[]){waiting.current=next;setMarks(next);}
+ async function sendMarks(){
+  if(running.current)return;
+  running.current=true;let tries=0,saved=0;
+  try{
+   while(waiting.current.length){
+    if(busyNow.current){await new Promise(r=>setTimeout(r,60));continue;}
+    const action=waiting.current[0],drop=()=>setWaiting(waiting.current.filter(a=>a.id!==action.id));
+    sending.current=true;
+    let status=0,problem='';
+    try{
+     const control=typeof AbortController==='function'?new AbortController():undefined,timer=setTimeout(()=>control?.abort(),25000);
+     try{
+      const r=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:versionNow.current,action}),signal:control?.signal});
+      const d=await r.json().catch(()=>({})) as any;
+      if(r.ok&&d.viewer){++latestRead.current;accept(d);drop();saved++;tries=0;continue;}
+      status=r.status;problem=d.error||'';
+     }finally{clearTimeout(timer);}
+    }catch{/* no connection: the mark stays and is sent again */}
+    finally{sending.current=false;}
+    if(status===401){setWaiting([]);await load();say('Войдите снова: последние отметки не сохранены');return;}
+    if([400,403,413].includes(status)){
+     const ids=(action.payload.children??[action.payload.childId]) as string[],name=latest.current.children.find(c=>c.id===ids[0])?.name??'';
+     drop();await load();say((name?name+': ':'')+tr(problem||'Не удалось сохранить'));continue;
+    }
+    // somebody saved something else meanwhile (409), or the server did not answer: take the fresh state and repeat
+    if(status!==409||++tries>3){setLostLink(true);await new Promise(r=>setTimeout(r,Math.min(15000,1500*++tries)));}
+    await load();
+    if(markStored(latest.current,action)&&accountSignature.current){drop();saved++;}
+   }
+   if(saved)say('Сохранено');
+  }finally{running.current=false;}
+ }
+ function mark(type:MarkAction['type'],payload:Row){
+  const action={type,payload,id:crypto.randomUUID()};
+  if(!actionAllowed(s,viewer,action)){say('Недостаточно прав для этого действия');return false;}
+  setWaiting([...waiting.current,action]);void sendMarks();return true;
+ }
+ // a page must not be closed or reloaded with marks still on their way
+ useEffect(()=>{
+  document.documentElement.toggleAttribute('data-unsaved',marks.length>0);
+  if(!marks.length)return;
+  const ask=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
+  window.addEventListener('beforeunload',ask);return ()=>window.removeEventListener('beforeunload',ask);
+ },[marks.length]);
  // two changes in a row (a new login: employee card, then access) must each send the newest version, not the one of the last drawing
  // A report page in a new window: it opens the print dialog, where «Save as PDF» gives the PDF.
  function printPage(html:string){const w=window.open('','_blank');if(!w){say('Разрешите всплывающие окна для печати');return;}w.document.open();w.document.write(html);w.document.close();}
  async function act(type:string,payload:Row,onFailure?:(message:string)=>void){
+  if(!demoRecords&&isMark(type)&&!onFailure)return mark(type as MarkAction['type'],payload);
   if(busyNow.current)return false;
   const action={type,payload,id:crypto.randomUUID()};
   if(!actionAllowed(s,viewer,action)){const message='Недостаточно прав для этого действия';onFailure?.(message);say(message);return false;}
   setBusy(true);busyNow.current=true;
+  while(sending.current)await new Promise(r=>setTimeout(r,60)); // a mark is being saved: one change at a time
   try {
    if(demoRecords)setDemoRecords(applyAction(demoRecords,viewer,action,'Демонстрация','owner@example.invalid'));
    else{
@@ -220,7 +274,7 @@ function NurseryApp(){
  if(!demoMode&&account.kind==='none')return <AccessGate ready={ready} error={error} status={httpStatus} openDemo={switchMode} retry={load} requested={requestedPage}/>;
  const solo=page!=='start'&&moduleOf(page)!=='manage';
  return <div className={'app'+(page==='start'?' startmode':solo?' solo':'')}><aside className={'sidebar '+(mobile?'visible':'')}><a className="brand" href="#" onClick={e=>{e.preventDefault();go('start')}}><img className="brandlogo" src="/namuna-logo.png" alt={tr("Namuna — логотип детского сада")} width="1772" height="945"/><small className="brandcaption">{tr("BABY · ДЕТСКИЙ САД")}</small></a><div className="workspace"><span className="workspaceicon">N</span><div>{tr("Мой детский сад")}<small>{tr("Ташкент · основной филиал")}</small></div><ChevronRight size={14}/></div>{modules.length>1&&<button className="allmodules" onClick={()=>go('start')}><LayoutGrid size={16}/>{tr('Все разделы')}</button>}<div className="navlabel">{tr(moduleTitle[moduleOf(page)]).toUpperCase()}</div><nav>{nav.filter(([id])=>mayOpen(viewer,id)&&moduleOf(id)===moduleOf(page)).map(([id,label,Icon])=><React.Fragment key={id}>{id==='finance'&&<div className="navlabel">{tr("ФИНАНСЫ И РЕСУРСЫ")}</div>}{id==='reports'&&<div className="navlabel">{tr("АНАЛИТИКА")}</div>}<button className={page===id?'selected':''} onClick={()=>go(id)}><Icon size={19}/><span>{tr(label)}</span>{id==='children'&&<em>{s.children.length}</em>}</button></React.Fragment>)}</nav><div className="sidebarbottom"><div className="care"><Sun size={23}/><strong>{tr("Забота начинается")}<br/>{tr("с порядка")}</strong><p>{tr("Всё важное о вашем садике")}<br/>{tr("в одном месте.")}</p></div><button className="profile" onClick={()=>go(admin?'settings':'home')}><span className="avatar sage">{admin?tr('Ф'):initials(tr(viewer.name))}</span><span><strong>{admin?tr("Владелец сада"):tr(viewer.name)}</strong><small>{tr(viewer.roleName)}</small></span><Settings size={17}/></button>{!desktopApp&&<a className="sidelink" href="/download/NamunaBaby.exe" download title={tr("Скачать программу для компьютера с Windows")}><MonitorDown size={16}/>{tr("Программа для Windows")}</a>}<a className="sidelink" href="/logout" onClick={e=>{if(!window.confirm(tr('Выйти из системы?')))e.preventDefault();}}><LogOut size={16}/>{tr("Выйти")}</a></div></aside>
- <main><header className="topbar"><div className="crumb"><button className="mobiletoggle iconbtn" onClick={()=>setMobile(!mobile)} aria-label={tr("Открыть меню")}><Menu size={22}/></button><img className="headerlogo" src="/namuna-logo.png" alt="Namuna Baby" width="1772" height="945"/>{solo&&modules.length>1&&<button className="modulesback" title={tr('Все разделы')} aria-label={tr('Все разделы')} onClick={()=>go('start')}><LayoutGrid size={15}/><span>{tr('Все разделы')}</span></button>}<ChevronRight size={14}/><strong>{tr(nav.find(n=>n[0]===page)?.[1]||'')}</strong></div><div className="topactions"><LanguageSwitch/><span className="cloud"><Cloud size={15}/>{tr(demoMode?'Деморежим':ready&&!error?'Сохранение в облаке':'Подключение')}</span><BellMenu s={s} viewer={viewer} birthdays={birthdays} debtors={debtors.length} lowStock={s.products.filter(p=>stockBalance(s,p.id)<p.minimum).length} openCrm={tab=>{setCrmJump(j=>({tab,n:j.n+1}));go('crm')}} openDebts={()=>{go('finance');setFilter('Должники')}} openStock={()=>go('stock')} openBirthday={b=>{if(b.kind==='child')setModal({kind:'child',row:b.row});else{go('staff');setStaffFilter('soon')}}}/><span className="avatar sage smallavatar">{admin?tr("Ф"):initials(viewer.name)}</span><a className="iconbtn logout" href="/logout" title={tr("Выйти")} aria-label={tr("Выйти")} onClick={e=>{if(!window.confirm(tr('Выйти из системы?')))e.preventDefault();}}><LogOut size={18}/></a></div></header>
+ <main>{!demoMode&&(lostLink||marks.length>1)&&<div className={'linkbar'+(lostLink?' lost':'')} role="status" aria-live="polite">{lostLink&&<span>{tr('Нет связи с сервером, подключаемся снова…')}</span>}{marks.length>0&&<span>{tr('Ещё не сохранено отметок')}: {marks.length}</span>}{lostLink&&<button type="button" onClick={()=>void load()}>{tr('Повторить')}</button>}</div>}<header className="topbar"><div className="crumb"><button className="mobiletoggle iconbtn" onClick={()=>setMobile(!mobile)} aria-label={tr("Открыть меню")}><Menu size={22}/></button><img className="headerlogo" src="/namuna-logo.png" alt="Namuna Baby" width="1772" height="945"/>{solo&&modules.length>1&&<button className="modulesback" title={tr('Все разделы')} aria-label={tr('Все разделы')} onClick={()=>go('start')}><LayoutGrid size={15}/><span>{tr('Все разделы')}</span></button>}<ChevronRight size={14}/><strong>{tr(nav.find(n=>n[0]===page)?.[1]||'')}</strong></div><div className="topactions"><LanguageSwitch/><span className="cloud"><Cloud size={15}/>{tr(demoMode?'Деморежим':ready&&!error?'Сохранение в облаке':'Подключение')}</span><BellMenu s={s} viewer={viewer} birthdays={birthdays} debtors={debtors.length} lowStock={s.products.filter(p=>stockBalance(s,p.id)<p.minimum).length} openCrm={tab=>{setCrmJump(j=>({tab,n:j.n+1}));go('crm')}} openDebts={()=>{go('finance');setFilter('Должники')}} openStock={()=>go('stock')} openBirthday={b=>{if(b.kind==='child')setModal({kind:'child',row:b.row});else{go('staff');setStaffFilter('soon')}}}/><span className="avatar sage smallavatar">{admin?tr("Ф"):initials(viewer.name)}</span><a className="iconbtn logout" href="/logout" title={tr("Выйти")} aria-label={tr("Выйти")} onClick={e=>{if(!window.confirm(tr('Выйти из системы?')))e.preventDefault();}}><LogOut size={18}/></a></div></header>
  {!demoMode&&(admin||read('crm')||read('crmEnroll'))&&<PhoneWindow s={s} openLead={id=>{setFocusLead(id);go('crm')}}/>}
  {!demoMode&&admin&&<Advisor/>}
  <div className="content">

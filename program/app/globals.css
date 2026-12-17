@@ -255,3 +255,9 @@ th.pickcol,td.pickcol{width:34px;padding-right:0}
 /* a sum is typed: no small arrows that change it by one (components/number-guard.tsx) */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+
+/* Attendance marks on their way, or no connection (app/page.tsx): the screen stays, this line tells about it. */
+.linkbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 24px);padding:10px 16px;border-radius:12px;background:#1f3b2d;color:#fff;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.linkbar.lost{background:#8a3b12}
+.linkbar button{flex:none;min-height:32px;padding:4px 12px;border:1px solid rgba(255,255,255,.6);border-radius:8px;background:transparent;color:#fff}
+@media print{.linkbar{display:none}}
