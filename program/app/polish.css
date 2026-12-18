@@ -201,3 +201,22 @@ input.moneyinput{font-variant-numeric:tabular-nums;letter-spacing:.2px}
 @media (max-width:1100px){.cashov .cashmetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .cashov-table th{white-space:normal;line-height:1.25}
 .cashov-table th,.cashov-table td{padding-left:10px;padding-right:10px}
+
+/* ---- 16. A child's account by month (opened from the balance on «Дети и родители») ---- */
+.modal.xlarge{width:min(1280px,96vw);max-width:96vw}
+.acct .childheader{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.acct .panel{margin:12px 0 0}
+.acct-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.acct-metrics>div{min-width:0}
+@media (max-width:900px){.acct-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.acct-table td,.acct-table th{text-align:right!important;white-space:nowrap}
+.acct-table td:first-child,.acct-table th:first-child,.acct-table thead tr:first-child th:nth-child(2){text-align:left!important}
+.acct-table td small{display:block;color:#7a849c}
+.acct-link{display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.acct-link small{color:#7a849c}
+.acct-summary{align-items:center}
+.acct-summary .badge{cursor:pointer;border:1px solid transparent}
+.acct-summary .badge.on{border-color:currentColor}
+.acct-metrics .acct-now,.acct-metrics .acct-now span{font-size:24px;font-weight:800}
+.acct-table{font-size:13px}
+.acct-table td,.acct-table th{padding-left:8px!important;padding-right:8px!important}

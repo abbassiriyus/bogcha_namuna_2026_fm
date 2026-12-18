@@ -43,7 +43,7 @@ function MarkEditor({selection, busy, onMark, onClose}: Pick<RegisterProps,'busy
           return <label key={status}><input type="radio" name="attendance-mark" checked={value===status} onChange={()=>setValue(status)}/><span className={'register-symbol '+mark.tone} aria-hidden="true">{mark[language]}</span>{tr(status)}{status==='Пробный день'&&<small className="register-free" aria-hidden="true">0 {tr('сум')}</small>}</label>;
         })}
       </fieldset>
-      <p className="register-edit-note" aria-live="polite">{tr(selection.addOnly?'Внесённую отметку сможет исправить только администратор.':value==='Пробный день'?'Пробный день входит в посещаемость. Плата за этот день — 0 сум.':'Изменение отметки пересчитает начисление по тарифу ребёнка.')}</p>
+      <p className="register-edit-note" aria-live="polite">{tr(selection.addOnly?'Внесённую отметку сможет исправить только администратор.':value==='Пробный день'?'Пробный день входит в посещаемость. Плата за этот день — 0 сум.':'Изменение отметки пересчитает начисление по плате за сад ребёнка.')}</p>
       {failed&&<p role="alert" className="debttext">{tr('Не удалось сохранить. Проверьте сообщение и введённые данные.')}</p>}
       <div className="modalfooter"><button type="button" disabled={busy} onClick={onClose}>{tr('Отмена')}</button><button className="primary" disabled={busy} type="submit"><Check size={16}/>{tr(busy?'Сохраняем…':'Сохранить')}</button></div>
     </form>

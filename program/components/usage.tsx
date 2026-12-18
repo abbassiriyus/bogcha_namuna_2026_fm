@@ -46,7 +46,7 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefu
     : <span className="muted">{tr('Ровно')}</span>;
 
   function exportRows() {
-    onExport?.(['Ребёнок', 'Тариф, сум', 'Цена дня, сум', 'Пришёл за месяц, дней', 'Стоимость дней месяца, сум', 'Оплачено в месяце, сум', 'Оплачено всего, сум',
+    onExport?.(['Ребёнок', 'Плата за сад, сум', 'Цена дня, сум', 'Пришёл за месяц, дней', 'Стоимость дней месяца, сум', 'Оплачено в месяце, сум', 'Оплачено всего, сум',
       'Оплачено дней', 'Остаток, сум', 'Остаток, дней', 'Долг, сум', ...(current ? ['Ещё учебных дней', 'Прогноз на конец месяца, сум'] : [])],
       rows.map(r => [r.child.name, Math.max(0, r.child.fee - r.child.discount), Math.round(r.rate), r.monthDays, r.monthCost, r.monthPaid, r.paid,
         r.paidDays, Math.max(0, r.left), r.leftDays, Math.max(0, -r.left), ...(current ? [r.aheadDays, r.endLeft] : [])]));
@@ -54,7 +54,7 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefu
 
   return <section className="panel usage">
     <div className="panelhead">
-      <div><h3>{tr('Расчёт по посещениям')}</h3><p>{tr('Месяц = 25 дней · цена дня = тариф / 25 · больше 25 дней — тариф из карточки').replaceAll('25', String(billingDays(s)))}</p></div>
+      <div><h3>{tr('Расчёт по посещениям')}</h3><p>{tr('Месяц = 25 дней · цена дня = плата за сад / 25 · больше 25 дней — плата за сад из карточки').replaceAll('25', String(billingDays(s)))}</p></div>
       {compact && onOpen && <button className="textbtn" onClick={onOpen}>{tr('Все дети')} <ArrowUpRight size={15}/></button>}
       {!compact && onExport && rows.length > 0 && <button onClick={exportRows}><Download size={16}/>{tr('CSV для Excel')}</button>}
     </div>
@@ -86,7 +86,7 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefu
           <td>{onChild ? <button className="textbtn" type="button" onClick={() => onChild(r.child)}><strong>{r.child.name}</strong></button> : <strong>{r.child.name}</strong>}
             <small>{money(Math.max(0, r.child.fee - r.child.discount))} {tr(r.daily ? 'сум в день' : 'сум в месяц')}</small></td>
           <td>{sum(r.rate)}</td>
-          <td>{days(r.monthDays)}{!r.daily && r.monthDays > billingDays(s) && <small>{tr('считается как тариф')}</small>}</td>
+          <td>{days(r.monthDays)}{!r.daily && r.monthDays > billingDays(s) && <small>{tr('считается как плата за сад')}</small>}</td>
           {!compact && <td>{sum(r.monthCost)}</td>}
           <td>{sum(r.paid)}<small>{r.paidDays} {tr('дн. оплачено')}{r.monthPaid > 0 ? '' : ' · ' + tr('в этом месяце нет оплаты')}</small></td>
           <td>{balanceCell(r.left, r.leftDays)}{onRefund && refundable(r) > 0 && <button className="textbtn refundbtn" type="button" onClick={() => onRefund(r.child, refundable(r))}>{tr('Вернуть остаток')}</button>}</td>
@@ -97,7 +97,7 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefu
     </div>
     {compact && rows.length > shown.length && <p className="muted hint">{tr('Показаны первые 6 детей: сначала долги, потом наибольшие остатки.')}</p>}
     <p className="muted hint">{byDays
-      ? tr('Начисления ведутся так же: каждый день посещения — 1/25 тарифа. Учитываются оплаты за обучение; пробные дни бесплатны.').replaceAll('25', String(billingDays(s)))
+      ? tr('Начисления ведутся так же: каждый день посещения — 1/25 платы за сад. Учитываются оплаты за обучение; пробные дни бесплатны.').replaceAll('25', String(billingDays(s)))
       : <>{tr('Это расчёт по фактическим дням и не меняет начисления. Учитываются оплаты за обучение; пробные дни бесплатны.')}{onSettings && <> <button className="textbtn" type="button" onClick={onSettings}>{tr('Начислять так же')}</button></>}</>}
       {current && ' ' + tr('Прогноз: ребёнок приходит во все оставшиеся учебные дни месяца, новых оплат нет.')}</p>
   </section>;

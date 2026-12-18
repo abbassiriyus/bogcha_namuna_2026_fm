@@ -233,7 +233,7 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
             {sheetCells(r).map((v, k) => <td key={k} className={'numeric' + (k === 10 + payCols.length ? ' debttext' : k === 11 + payCols.length ? ' goodtext' : '')}>{typeof v === 'number' && v ? money(v) : ''}</td>)}</tr>)}
             <tr className="totalrow"><td></td><td>{tr('Итого')}</td>{sheetCells({...g.total, rate: 0}).map((v, k) => <td key={k} className="numeric">{typeof v === 'number' && v ? money(v) : ''}</td>)}</tr></tbody></table></div></div>)}
         {!sheetGroups.length && <p className="empty muted"><Wallet size={16}/> {tr('За выбранный период детей нет')}</p>}
-        <p className="hint muted">{tr('«Нужно оплатить» считается по отмеченным дням посещения: цена дня = месячный тариф со скидкой / число дней месяца из настроек. «По счёту на конец периода» — весь лицевой счёт ребёнка до последнего дня периода.')}</p>
+        <p className="hint muted">{tr('«Нужно оплатить» считается по отмеченным дням посещения: цена дня = месячная плата за сад со скидкой / число дней месяца из настроек. «По счёту на конец периода» — весь лицевой счёт ребёнка до последнего дня периода.')}</p>
       </>}
     </section>
   </>;

@@ -307,9 +307,9 @@ export function reduce(input:State, action:Row, actor:string):State {
   if(p.entity==='children'){
    requireThat(validDate(r.birth)&&r.birth<=date&&validDate(r.start),'Проверьте даты');
    requireThat(['Посещает','Ожидание','Выбыл'].includes(r.status),'Некорректный статус');
-   requireThat(Number.isSafeInteger(r.fee)&&r.fee>=0&&r.fee<=1e10,'Проверьте тариф');
-   requireThat(Number.isSafeInteger(r.discount)&&r.discount>=0&&r.discount<=r.fee,'Скидка не может превышать тариф');
-   requireThat(['Месячный','За день'].includes(r.plan),'Проверьте тип тарифа');
+   requireThat(Number.isSafeInteger(r.fee)&&r.fee>=0&&r.fee<=1e10,'Проверьте плату за сад');
+   requireThat(Number.isSafeInteger(r.discount)&&r.discount>=0&&r.discount<=r.fee,'Скидка не может превышать плату за сад');
+   requireThat(['Месячный','За день'].includes(r.plan),'Проверьте тип платы за сад');
    requireThat(s.groups.some(g=>g.id===r.groupId),'Выберите группу');
    const g=s.groups.find(g=>g.id===r.groupId)!;
    requireThat(r.status!=='Посещает'||s.children.filter(c=>c.id!==r.id&&c.groupId===g.id&&c.status==='Посещает').length<g.capacity,'В группе нет свободных мест');

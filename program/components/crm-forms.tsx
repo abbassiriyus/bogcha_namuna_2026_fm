@@ -84,7 +84,7 @@ export function SalesForm({spec,s,viewer,act,busy,close,openLead,waitlist}:{spec
    {field('parent','Родитель / законный представитель','text',true)}{field('phone','Телефон родителя','tel',true)}
    {field('childId','Карточка ребёнка','text',false,[blank('Создать карточку при зачислении'),...childCandidates.map(x=>[x.id,x.name+' · '+x.birth] as [string,string])],true)}
    {field('groupId','Группа','text',true,[blank('Выберите группу'),...groups])}{field('start','Дата поступления','date',true)}
-   {field('plan','Тип тарифа','text',true,['Месячный','За день'])}{field('fee','Тариф, сум','money',true)}{field('discount','Скидка, сум','money',true)}
+   {field('plan','Тип платы за сад','text',true,['Месячный','За день'])}{field('fee','Плата за сад, сум','money',true)}{field('discount','Скидка, сум','money',true)}
   </>}
   {k==='merge'&&field('duplicateId','Заявка для объединения','text',true,[blank('Выберите заявку'),...duplicates.map(d=>[d.id,(d.name||d.parent)+' · '+d.created.replace('T',' ')] as [string,string])],true)}
   {k==='reopen'&&field('note','Причина возврата','textarea',true,undefined,true)}
