@@ -1,5 +1,6 @@
 // The facts the AI adviser talks from: the kindergarten's own numbers gathered into one short text.
-// Only totals — no names of children, parents or staff, no telephone numbers: the text leaves the server.
+// No names of children, parents or staff, no telephone numbers: the text leaves the server. Totals here; each child, worker
+// and request one by one under a code in advisorPeople below.
 import type {State, Row} from './model.ts';
 import {balance} from './model.ts';
 import {monthlyRevenue, monthToDate, revenueForecast, prevMonth} from './forecast.ts';
@@ -76,4 +77,74 @@ export function advisorFacts(s: State, today: string): string {
   const low = s.products.filter((p: Row) => Number(p.minimum) > 0 && s.stock.filter(x => x.productId === p.id).reduce((v, x) => v + (x.kind === 'in' ? x.qty : -x.qty), 0) < Number(p.minimum)).length;
   out.push('', 'СКЛАД', `Позиций ниже минимального запаса: ${low} из ${s.products.length}.`);
   return out.join('\n');
+}
+
+// ---- One by one (the user, 18.12: «ai yordamchi bolalarni tizimdan bazani olib bitta bitta yakka tartibda ham tahlil qila olsin»,
+// «tizimning barcha ma'lumotlarini ai tahlil qila olishi kerak»). Every child, worker and open request gets a line with all its
+// numbers under a code (Б-12, С-3, Л-7) — never a name, a parent or a telephone. The calls service keeps the codes → names
+// table on this server: it puts the names back into the answer and turns names in the head's questions into codes.
+export type People = {text: string; names: Record<string, string>};
+const ageOf = (birth: string, today: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birth))) return '';
+  const [y, m, d] = birth.split('-').map(Number), [ty, tm, td] = today.split('-').map(Number);
+  let months = (ty - y) * 12 + (tm - m) - (td < d ? 1 : 0); if (months < 0) months = 0;
+  return `${Math.floor(months / 12)} г. ${months % 12} мес.`;
+};
+export function advisorPeople(s: State, today: string): People {
+  const names: Record<string, string> = {}, out: string[] = [];
+  const month = today.slice(0, 7), since30 = shiftDays(today, -30), since90 = shiftDays(today, -90);
+  const groupName = (id: unknown) => s.groups.find(g => g.id === id)?.name ?? 'без группы';
+  const order = (c: Row) => (c.status === 'Посещает' ? 0 : 1) * 1000 + Math.max(0, s.groups.findIndex(g => g.id === c.groupId));
+  const kids = [...s.children].sort((a, b) => order(a) - order(b) || String(a.name).localeCompare(String(b.name)));
+  const marksOf = new Map<string, Row[]>(), payOf = new Map<string, Row[]>(), healthOf = new Map<string, Row[]>();
+  for (const a of s.attendance) (marksOf.get(a.childId) ?? marksOf.set(a.childId, []).get(a.childId)!).push(a);
+  for (const l of s.ledger) if (!l.void && l.childId && l.type === 'payment') (payOf.get(l.childId) ?? payOf.set(l.childId, []).get(l.childId)!).push(l);
+  for (const h of s.health ?? []) (healthOf.get(h.childId) ?? healthOf.set(h.childId, []).get(h.childId)!).push(h);
+  const count = (rows: Row[], st: string) => rows.filter(a => a.status === st).length;
+  const marksText = (rows: Row[]) => {
+    const came = rows.filter(a => a.status === 'Присутствует' || a.status === 'Пробный день').length;
+    return `пришёл ${came} из ${rows.length} отметок (${pct(came, rows.length)}); болезнь ${count(rows, 'Болезнь')}, по заявлению ${count(rows, 'По заявлению')}, без причины ${count(rows, 'Нет причины')}`;
+  };
+  out.push('', 'ДЕТИ ПО ОДНОМУ (код | группа | возраст | в саду с | статус | тариф и скидка | счёт | оплаты | посещаемость | здоровье | аллергия)');
+  kids.forEach((c, i) => {
+    const code = 'Б-' + (i + 1); names[code] = String(c.name ?? '');
+    const marks = (marksOf.get(c.id) ?? []).sort((a, b) => a.date < b.date ? -1 : 1), last30 = marks.filter(a => a.date >= since30), thisMonth = marks.filter(a => String(a.date).startsWith(month));
+    let away = 0; for (let k = marks.length - 1; k >= 0 && marks[k].status !== 'Присутствует' && marks[k].status !== 'Пробный день'; k--) away++;
+    const pays = (payOf.get(c.id) ?? []).sort((a, b) => a.date < b.date ? -1 : 1), lastPay = pays.at(-1), pays90 = pays.filter(p => p.date >= since90);
+    const b = balance(s, c.id), hl = (healthOf.get(c.id) ?? []).filter(h => h.date >= since30);
+    const hot = hl.filter(h => Number(h.temp) >= 37.2).length, notes = hl.filter(h => h.skin && h.skin !== 'toza' || h.mouth && h.mouth !== 'toza').length;
+    out.push([code, 'группа «' + groupName(c.groupId) + '»', ageOf(String(c.birth ?? ''), today) || 'возраст не указан', 'с ' + (c.start || '—'), String(c.status || '—'),
+      `${c.plan || 'тариф'} ${money(Number(c.fee) || 0)}${Number(c.discount) ? ', скидка ' + money(Number(c.discount)) : ''}`,
+      b > 0 ? 'ДОЛГ ' + money(b) : b < 0 ? 'аванс ' + money(-b) : 'счёт закрыт',
+      lastPay ? `последняя оплата ${lastPay.date} — ${money(lastPay.amount)}${lastPay.method ? ' (' + lastPay.method + ')' : ''}; за 90 дней ${pays90.length} опл. на ${money(pays90.reduce((v, p) => v + (Number(p.amount) || 0), 0))}` : 'оплат не было',
+      last30.length ? '30 дней: ' + marksText(last30) + (thisMonth.length && thisMonth.length !== last30.length ? '; этот месяц: ' + marksText(thisMonth) : '') + (away >= 2 ? `; сейчас не ходит ${away} отмеч. дней подряд` : '') : 'отметок посещения за 30 дней нет',
+      hl.length ? `осмотров за 30 дней ${hl.length}, температура ≥37,2 — ${hot}, замечания кожа/горло — ${notes}` : 'осмотров нет',
+      /^[\s\-—–.]*$|^(нет|yo.?q|йўқ|yoq)$/i.test(String(c.allergy ?? '').trim()) ? 'аллергии нет' : 'аллергия: ' + c.allergy].join(' | '));
+  });
+
+  const staff = [...s.staff].sort((a, b) => (a.status === 'Работает' ? 0 : 1) - (b.status === 'Работает' ? 0 : 1));
+  if (staff.length) {
+    out.push('', 'СОТРУДНИКИ ПО ОДНОМУ (код | должность | статус | оклад | выплачено в этом месяце | отметки прихода за 30 дней)');
+    staff.forEach((x, i) => {
+      const code = 'С-' + (i + 1); names[code] = String(x.name ?? '');
+      const paid = s.ledger.filter(l => !l.void && l.type === 'salarypay' && l.staffId === x.id && String(l.date).startsWith(month)).reduce((v, l) => v + (Number(l.amount) || 0), 0);
+      const times = (s.staffTimes ?? []).filter(t => t.staffId === x.id && t.date >= since30), by = new Map<string, number>();
+      for (const t of times) by.set(String(t.status), (by.get(String(t.status)) ?? 0) + 1);
+      out.push([code, String(x.role || 'должность не указана'), String(x.status || '—'), money(Number(x.salary) || 0), money(paid),
+        times.length ? [...by].map(([k, v]) => `${k} ${v}`).join(', ') : 'нет отметок'].join(' | '));
+    });
+  }
+
+  const leads = (s.crm?.leads ?? []).filter(l => !l.mergedInto && (activeStage(l.stage) || String(l.changed ?? l.created ?? '') >= since90));
+  if (leads.length) {
+    const tasks = (s.crm?.tasks ?? []).filter(t => !t.done), visits = s.crm?.visits ?? [];
+    out.push('', 'ЗАЯВКИ РОДИТЕЛЕЙ ПО ОДНОЙ (код | этап | источник | создана | возраст ребёнка | желаемая группа | ближайшая задача | визиты | причина отказа)');
+    leads.forEach((l, i) => {
+      const code = 'Л-' + (i + 1); names[code] = [l.parent, l.name].filter(Boolean).join(' / ');
+      const t = tasks.filter(x => x.leadId === l.id).sort((a, b) => a.due < b.due ? -1 : 1)[0], v = visits.filter(x => x.leadId === l.id);
+      out.push([code, stageNames[l.stage] ?? l.stage, l.source || '—', String(l.created ?? '').slice(0, 10), l.age || ageOf(l.birth, today) || '—', groupName(l.groupId),
+        t ? `${t.label} до ${t.due}${t.due < today ? ' (ПРОСРОЧЕНА)' : ''}` : 'задачи нет', v.length ? v.map(x => `${x.date} ${x.status}`).join(', ') : 'визитов нет', l.lostReason || ''].join(' | '));
+    });
+  }
+  return {text: out.join('\n'), names};
 }

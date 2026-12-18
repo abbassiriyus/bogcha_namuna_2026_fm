@@ -144,3 +144,60 @@ td:last-child:has(.iconbtn){text-align:right;width:1%}
   .toolbar>.tabs button{flex:1}
   .attendance-table select{min-width:0;width:100%;max-width:200px}
 }
+
+/* ---- 10. Row numbers in every table (the user, 18.12: «tablellarga tartib raqamlari kerak») ----
+   One rule for all tables, new ones too: a «№» column before the first. Left out: tables that have their own № column
+   (childsheet), the monthly register (its number stands in the name cell), and tables whose rows are dates / hours /
+   months (cashdays, call-heat, fctable). A table can opt out with class «nonum»; total rows are not counted. */
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays){counter-reset:rownum}
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>thead>tr:first-child::before{content:'№';display:table-cell;vertical-align:middle;text-align:center;width:1%;padding:13px 6px 13px 14px;font-size:11px;font-weight:700;color:var(--text-3,#98a199);background:#fbfcfa;border-top:1px solid #f0f3ee;border-bottom:1px solid #f0f3ee}
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>thead>tr+tr::before{content:'';display:table-cell;background:#fbfcfa;border-bottom:1px solid #f0f3ee}
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>tbody>tr:not(.totalrow){counter-increment:rownum}
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>tbody>tr:not(.totalrow)::before{content:counter(rownum);display:table-cell;vertical-align:middle;text-align:center;width:1%;padding:0 6px 0 14px;font-size:12px;font-weight:600;color:#8a94a6;font-variant-numeric:tabular-nums;border-bottom:1px solid #f0f3ee}
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>tbody>tr.totalrow::before,
+table:not(.nonum):not(.childsheet):not(.register-table):not(.call-heat):not(.fctable):not(.cashdays)>tfoot>tr::before{content:'';display:table-cell;background:inherit}
+tr.totalrow::before{background:#f3f6ff}
+/* the daily attendance on a phone is a list of cards: the number stands on top of each */
+@media screen and (max-width:700px){
+  .attendance-table>tbody>tr::before{display:block!important;text-align:left!important;padding:0 0 4px!important;border:0!important;width:auto!important}
+  .attendance-table>tbody>tr::before{content:'№ ' counter(rownum)!important}
+}
+.register-num{display:inline-block;min-width:22px;margin-right:4px;color:#8a94a6;font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ---- 11. Sums typed with their thousands apart: «30 000 000» ---- */
+input.moneyinput{font-variant-numeric:tabular-nums;letter-spacing:.2px}
+
+/* ---- 12. Daily attendance: who came, who did not, with a reason or without ---- */
+.att-summary{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.badge.red{background:#fdecec;color:#b42318}
+
+/* ---- 13. «Итоги дня» on «Оплата и начисления» ---- */
+.daysum{margin-bottom:16px}
+.daysum .panelhead h3{display:flex;align-items:center;gap:7px}
+.daysum-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.daysum-pick label.inline{display:inline-flex;align-items:center;gap:5px}
+.daysum-metrics{margin:0 0 6px}
+.daysum-metrics>div>span{display:inline-flex;align-items:center;gap:5px}
+.daysum-metrics small{display:block;white-space:normal;line-height:1.35;margin-top:3px}
+.daysum-out th,.daysum-out td{text-align:left!important}
+.daysum-out th:last-child,.daysum-out td:last-child{text-align:right!important}
+
+/* ---- 14. «Касса» overview: the money now, the period by payment type, where the money went ---- */
+.cashov-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:0 0 14px}
+@media (max-width:1100px){.cashov-grid{grid-template-columns:1fr}}
+.cashov-grid .panel{margin:0}
+.cashov-table td,.cashov-table th{text-align:right!important}
+.cashov-table td:first-child,.cashov-table th:first-child{text-align:left!important}
+.cashmetrics .cashnow{border-color:#131f58}
+.cashmetrics small{display:block;white-space:normal;line-height:1.35;margin-top:3px}
+.cashov-grid .cashov-wide{grid-column:1/-1}
+
+/* ---- 15. AI adviser: «Разбор ребёнка» — one child chosen by name ---- */
+.ai-kid{display:flex;gap:6px;padding:8px 12px;border-bottom:1px solid #e7ebf3}
+.ai-kid input{flex:1;min-width:0;height:34px}
+.ai-kid button{height:34px;padding:0 12px;white-space:nowrap}
+.cashov .cashmetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.cashov .cashmetrics>div{min-width:0}
+@media (max-width:1100px){.cashov .cashmetrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cashov-table th{white-space:normal;line-height:1.25}
+.cashov-table th,.cashov-table td{padding-left:10px;padding-right:10px}

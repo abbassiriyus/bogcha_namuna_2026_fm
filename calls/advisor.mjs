@@ -1,5 +1,5 @@
 // The AI adviser of the kindergarten's head: Gemini answers questions about the kindergarten's own numbers (the facts text
-// the program gathers — totals only, no names), in writing or by voice. One question = one request; a spoken answer is
+// the program gathers — totals, then every child, worker and request under a code, never a name), in writing or by voice. One question = one request; a spoken answer is
 // one more request to the speech model.
 import { geminiPost } from './ai.mjs';
 
@@ -14,7 +14,9 @@ export function advisorSystem(lang, facts, voice) {
 - Опирайся ТОЛЬКО на цифры сводки. Числа называй точно, крупные суммы округляй до понятного («48,5 млн сум»). Чего в сводке нет — честно скажи, что этих данных у тебя нет, и не выдумывай.
 - Прогноз давай из раздела «ПРОГНОЗ» и из хода месяцев; говори, на чём он основан, и что это оценка, а не обещание.
 - На просьбу о «диагнозе» / общей картине: 1) что идёт хорошо, 2) что тревожит (с цифрами), 3) два-три конкретных шага на ближайшую неделю. Кратко.
-- В сводке нет имён детей, родителей и сотрудников — и ты их не знаешь; списки по именам смотрят в самой программе.
+- Дети, сотрудники и заявки родителей в сводке — каждый под своим кодом (Б-12 — ребёнок, С-3 — сотрудник, Л-7 — заявка), имён ты не знаешь. Называй их ТОЛЬКО этими кодами, ровно в таком виде, кириллицей, с дефисом: программа сама подставит имена. Если руководитель спрашивает о ком-то, а кода в вопросе нет — скажи, что не узнал, о ком речь, и попроси выбрать ребёнка в списке «Разбор ребёнка» или написать полное имя, как в программе.
+- Разбор одного ребёнка («Б-…»): группа и возраст, посещаемость и её причины (болезни, пропуски без причины, сколько дней подряд не ходит), деньги (тариф, скидка, долг или аванс, как платит), здоровье и аллергия; затем что тревожит и что сделать: с кем поговорить, что предложить родителям. По каждому выводу — цифры из его строки.
+- Если просят «по каждому ребёнку» / «кто в зоне риска» — пройди по строкам ВСЕХ детей и назови тех, у кого есть повод для внимания (долг, пропуски, болезни, давно не ходит), с кодом и коротким поводом; остальных не перечисляй, только их число.
 - Медицинских, юридических и налоговых заключений не давай — советуй обратиться к специалисту.
 - ${voice ? 'Это разговор ГОЛОСОМ: ответ прозвучит вслух. Говори коротко — три–пять предложений, без списков, без звёздочек, скобок и значков; числа произноси так, как их говорят вслух.' : 'Это переписка: отвечай коротко — до восьми строк; можно короткий список через «—». Числа пиши цифрами (19 детей, 57%, 4,1 млн сум), даже если раньше в разговоре они звучали словами. Без разметки Markdown, без звёздочек и решёток.'}
 - Заканчивай одной ободряющей или направляющей фразой либо коротким вопросом, что разобрать дальше — но не каждый раз одинаково.
@@ -40,7 +42,7 @@ export async function advise(key, { lang, facts, turns, audio, mime, voice }) {
   if (!contents.length || contents.at(-1).role !== 'user') return { ok: false, status: 400, error: 'Напишите вопрос' };
   const ask = (thinking) => geminiPost(key, ADVISE_MODEL, JSON.stringify({
     system_instruction: { parts: [{ text: advisorSystem(lang, facts, voice) }] }, contents,
-    generationConfig: { temperature: 0.6, maxOutputTokens: 3000, responseMimeType: 'application/json', ...(thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
+    generationConfig: { temperature: 0.6, maxOutputTokens: 8000, responseMimeType: 'application/json', ...(thinking ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
   }), 90_000);
   let r = await ask(true);
   if (!r.ok && r.status === 400 && /thinking/i.test(r.error)) r = await ask(false);
@@ -50,7 +52,7 @@ export async function advise(key, { lang, facts, turns, audio, mime, voice }) {
   try { j = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
   const answer = String(j?.answer ?? (j ? '' : text)).trim();
   if (!answer) return { ok: false, status: 502, error: 'Советник не ответил — повторите вопрос' };
-  return { ok: true, answer: answer.slice(0, 6000), heard: String(j?.heard ?? '').trim().slice(0, 1000), tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
+  return { ok: true, answer: answer.slice(0, 16000), heard: String(j?.heard ?? '').trim().slice(0, 1000), tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
 }
 
 /** 16-bit mono PCM -> a WAV file. */
@@ -76,4 +78,32 @@ export async function speak(key, text, lang) {
   if (!d?.data) return { ok: false, status: 502, error: 'Голос не получен' };
   const mime = String(d.mimeType ?? d.mime_type ?? ''), rate = Number(/rate=(\d+)/.exec(mime)?.[1]) || 24000, raw = Buffer.from(d.data, 'base64'), u = r.data.usageMetadata ?? {};
   return { ok: true, wav: (/wav/i.test(mime) ? raw : wavOf(raw, rate)).toString('base64'), tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) };
+}
+
+// ---- codes ↔ names (kept here, on this server: the AI sees only the codes) ----
+const LATIN = { B: 'Б', S: 'С', L: 'Л' };
+const CODE = /(?<![\p{L}\d])([БСЛBSL])-(\d{1,4})(?![\p{L}\d])/gu;
+/** The answer for the screen: the codes the AI used → the names. */
+export function namesIn(text, names) {
+  return String(text).replace(CODE, (all, k, n) => names[(LATIN[k] ?? k) + '-' + n] || all);
+}
+/** A question or an earlier answer going to the AI: the names → codes (the whole name, or its first two words when only one person has them). */
+export function codesIn(text, names) {
+  const pairs = [], seen = new Map();
+  for (const [code, full] of Object.entries(names)) {
+    const name = String(full ?? '').trim().replace(/\s+/g, ' ');
+    if (name.length < 4) continue;
+    pairs.push([name, code]);
+    const w = name.split(' ');
+    if (w.length > 2) for (const part of [w[0] + ' ' + w[1], w[1] + ' ' + w[0]]) seen.set(part.toLowerCase(), seen.has(part.toLowerCase()) ? null : code);
+    if (w.length === 2) seen.set((w[1] + ' ' + w[0]).toLowerCase(), seen.has((w[1] + ' ' + w[0]).toLowerCase()) ? null : code);
+  }
+  for (const [part, code] of seen) if (code) pairs.push([part, code]);
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  let out = String(text);
+  for (const [name, code] of pairs) {
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp('(?<![\\p{L}])' + esc + '(?![\\p{L}])', 'giu'), code);
+  }
+  return out;
 }

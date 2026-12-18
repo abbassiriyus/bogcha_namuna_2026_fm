@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openStore, localStamp, dayStart, phoneOf } from './store.mjs';
-import { advise, speak, ADVISE_MODEL, SPEAK_MODEL } from './advisor.mjs';
+import { advise, speak, namesIn, codesIn, ADVISE_MODEL, SPEAK_MODEL } from './advisor.mjs';
 import { pbxOf, onlinePbx, clicalls, ours, PBX_KINDS } from './pbx.mjs';
 import { gemHear, gemCheck, claudeJson, claudeCheck, graderSystem, parseReview, tokensCost, waitable, MIME, GRADE_MODELS, CRITERIA, TYPES, RESULTS, OBJECTIONS, SOURCES, TOPICS } from './ai.mjs';
 import { callStats } from './stats.mjs';
@@ -168,7 +168,7 @@ function listCalls(q, only) {
 }
 // The web phone: an employee talks from the browser through his own extension of the station (onlinePBX WebRTC).
 // The extension is the one written for him in «Внутренние номера» (by his login or his name).
-let factsText = '', factsAt = 0; // the kindergarten's numbers for the AI adviser, refreshed once a minute
+let factsText = '', factsNames = {}, factsAt = 0; // the kindergarten's numbers for the AI adviser, refreshed once a minute
 let phoneSt = { k: '', st: null };
 const online = new Map(); // login -> { name, ext, state, at }: who has the web phone on right now
 function phoneStation(s) {
@@ -359,13 +359,14 @@ http.createServer(async (req, res) => {
       if (Date.now() - factsAt > 60_000) {
         const r = await fetch(APP + '/api/calls-hook?facts=1', { headers: { 'x-namuna-calls': SECRET }, signal: AbortSignal.timeout(30_000) });
         if (!r.ok) return send(res, 502, { error: 'Не удалось собрать сводку сада' });
-        factsText = String((await r.json()).text ?? ''); factsAt = Date.now();
+        const j = await r.json(); factsText = String(j.text ?? ''); factsNames = j.names && typeof j.names === 'object' ? j.names : {}; factsAt = Date.now();
       }
       const lang = b.lang === 'ru' ? 'ru' : 'uz', voice = b.voice === true;
-      const r = await advise(key, { lang, facts: factsText, turns, audio, mime: 'audio/wav', voice });
+      // the AI sees codes only: names typed by the head (and the names in earlier answers) go as codes, the answer comes back with names
+      const r = await advise(key, { lang, facts: factsText, turns: turns.map((t) => ({ ...t, text: codesIn(t.text, factsNames) })), audio, mime: 'audio/wav', voice });
       if (!r.ok) return send(res, r.status === 400 ? 400 : 502, { error: r.error });
       store.spend(ADVISE_MODEL, r.tin, r.tout, tokensCost(ADVISE_MODEL, r.tin, r.tout));
-      return send(res, 200, { heard: r.heard, answer: r.answer });
+      return send(res, 200, { heard: namesIn(r.heard, factsNames), answer: namesIn(r.answer, factsNames) });
     }
     if (get && p === 'settings') return send(res, 200, publicSettings());
     if (!get && p === 'settings') { await saveSettings(await json()); return send(res, 200, publicSettings()); }

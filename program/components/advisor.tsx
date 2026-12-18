@@ -1,7 +1,8 @@
 'use client';
 // The AI adviser of the kindergarten's head. Two ways to talk about the kindergarten's numbers, the forecast and the
 // overall state: a small face that listens and answers by voice, and a written chat. Both keep one conversation.
-// The answers come from the calls service (/api/calls/advisor): Gemini reads a summary of totals — no names leave the server.
+// The answers come from the calls service (/api/calls/advisor): Gemini reads the totals and every child, worker and request under
+// a code — no names leave the server; the service puts the names back into the answer. «Разбор ребёнка» asks about one child.
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Keyboard,Mic,MicOff,Send,Square,Volume2,VolumeX,X} from 'lucide-react';
 import {useInterface} from '../lib/language';
@@ -9,7 +10,7 @@ import {askMic,micHelp,micState,openMic,type MicState} from '../lib/mic';
 
 type Turn={role:'user'|'model';text:string};
 type Mood='idle'|'listen'|'think'|'speak';
-const QUICK=['Полный диагноз сада','Прогноз на этот месяц','Как посещаемость?','Что с долгами?','Как идут продажи?'];
+const QUICK=['Полный диагноз сада','Кто из детей требует внимания?','Прогноз на этот месяц','Как посещаемость?','Что с долгами?','Как идут продажи?'];
 
 async function post(path:string,body:unknown):Promise<{answer?:string;heard?:string;audio?:string}>{
  let r:Response;
@@ -45,10 +46,10 @@ export function Face({mood,level=0,size=120}:{mood:Mood;level?:number;size?:numb
  </svg>;
 }
 
-export function Advisor(){
+export function Advisor({kids=[]}:{kids?:{id:string;name:string;group:string}[]}){
  const {tr,language}=useInterface();
  const [open,setOpen]=useState(false),[mode,setMode]=useState<'face'|'chat'>('face'),[turns,setTurns]=useState<Turn[]>([]),[mood,setMood]=useState<Mood>('idle'),[level,setLevel]=useState(0);
- const [text,setText]=useState(''),[error,setError]=useState(''),[aloud,setAloud]=useState(false),[secs,setSecs]=useState(0),[micOk,setMicOk]=useState<MicState>('unknown');
+ const [kid,setKid]=useState(''),[text,setText]=useState(''),[error,setError]=useState(''),[aloud,setAloud]=useState(false),[secs,setSecs]=useState(0),[micOk,setMicOk]=useState<MicState>('unknown');
  const rec=useRef<{stop:()=>void}|null>(null),player=useRef<HTMLAudioElement|null>(null),meter=useRef<{stop:()=>void}|null>(null),list=useRef<HTMLDivElement>(null),live=useRef(true),all=useRef<Turn[]>([]);
  all.current=turns;
  useEffect(()=>{live.current=true;return ()=>{live.current=false;rec.current?.stop();meter.current?.stop();player.current?.pause()}},[]);
@@ -114,6 +115,10 @@ export function Advisor(){
   <header><Face mood={mode==='chat'?mood:'idle'} level={level} size={34}/><div><strong>{tr('AI-советник')}</strong><small>{tr('цифры сада, прогноз, общая картина')}</small></div>
    <div className="ai-modes" role="tablist"><button role="tab" aria-selected={mode==='face'} onClick={()=>setMode('face')} title={tr('Голосом')}><Mic size={15}/>{tr('Голос')}</button><button role="tab" aria-selected={mode==='chat'} onClick={()=>{setMode('chat');rec.current?.stop()}} title={tr('Перепиской')}><Keyboard size={15}/>{tr('Чат')}</button></div>
    <button className="iconbtn" onClick={close} aria-label={tr('Закрыть')}><X size={17}/></button></header>
+  {kids.length>0&&<form className="ai-kid" onSubmit={e=>{e.preventDefault();const k=kids.find(x=>x.name===kid.trim());if(!k||busy)return;setKid('');void ask(tr('Подробный разбор ребёнка')+': '+k.name)}}>
+   <input list="ai-kids" value={kid} onChange={e=>setKid(e.target.value)} placeholder={tr('Разбор ребёнка — начните писать имя')} aria-label={tr('Разбор ребёнка')}/>
+   <datalist id="ai-kids">{kids.map(k=><option key={k.id} value={k.name}>{k.group}</option>)}</datalist>
+   <button type="submit" disabled={busy||!kids.some(x=>x.name===kid.trim())}>{tr('Разобрать')}</button></form>}
   {mode==='face'?<div className="ai-stage">
    <Face mood={mood} level={level} size={148}/>
    <p className="ai-status" aria-live="polite">{status}</p>
@@ -131,6 +136,6 @@ export function Advisor(){
     <button className="primary ai-send" disabled={busy||!text.trim()} onClick={send} aria-label={tr('Отправить')}><Send size={16}/></button></div></>}
   {(micBad||(micOk==='prompt'&&mode==='face'))&&<div className={'ai-micask'+(micBad?' bad':'')} role="alert"><MicOff size={18}/><p>{(micOk==='denied'||micOk==='prompt')&&<strong>{tr('Разрешите доступ к микрофону')}</strong>}{tr(micHelp(micOk))}</p><button onClick={()=>void recheck()}>{tr(micBad?'Проверить снова':'Разрешить микрофон')}</button></div>}
   {error&&<p className="ai-error" role="alert">{tr(error)}</p>}
-  <p className="ai-foot">{tr('Отвечает Gemini по сводным цифрам сада — без имён детей и родителей.')}</p>
+  <p className="ai-foot">{tr('Отвечает Gemini по данным сада: дети и сотрудники уходят к нему под кодами, имена подставляются здесь.')}</p>
  </section>;
 }

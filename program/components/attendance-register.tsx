@@ -121,8 +121,8 @@ export function AttendanceRegister({state,month,today,groupId,busy,canEdit,canAd
               {sheet.days.map((day,i)=><th scope="col" key={day.iso} ref={day.iso===today?todayHeading:undefined} className={'register-date'+(day.weekend?' weekend':'')+(day.iso===today?' today':'')} title={dateLabels[i].full}><b>{day.number}</b><small>{dateLabels[i].weekday}</small></th>)}
               <th scope="col" className="register-total" title={tr('Дней присутствия')}>{tr('Явки')}</th><th scope="col" className="register-total" title={tr('Дней отсутствия')}>{tr('Пропуски')}</th>
             </tr></thead>
-            <tbody>{sheet.rows.map(row=><tr key={row.child.id}>
-              <th scope="row" className="register-name"><strong>{row.child.name}</strong><small>{row.groupName}</small><small className="register-mobile-counts">{tr('Явки')} {row.counts.present} · {tr('Пропуски')} {row.counts.absent}</small></th>
+            <tbody>{sheet.rows.map((row,rowIndex)=><tr key={row.child.id}>
+              <th scope="row" className="register-name"><strong><span className="register-num">{rowIndex+1}.</span>{row.child.name}</strong><small>{row.groupName}</small><small className="register-mobile-counts">{tr('Явки')} {row.counts.present} · {tr('Пропуски')} {row.counts.absent}</small></th>
               {row.cells.map((cell,i)=>{
                 const day=sheet.days[i], mark=markKey[cell.status];
                 const label=row.child.name+' · '+dateLabels[i].full+' · '+tr(cell.status)+(cell.times?' · '+cell.times:'');

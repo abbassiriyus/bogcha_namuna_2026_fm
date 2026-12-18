@@ -15,6 +15,8 @@ type Props = {
   s: State; today: string; canTake: boolean; canSpend: boolean; sheet: boolean;
   onPay: () => void; onSpend: () => void; onChild?: (child: Row) => void;
   onFile: (name: string, bytes: Uint8Array<ArrayBuffer>) => void; onPrint: (html: string) => void;
+  /** the money in the cash desk now, by payment type (all the time, not the period); null — the viewer does not see the whole ledger */
+  balances?: {name: string; amount: number}[] | null;
 };
 
 // The person who recorded a line: stored on new lines, taken from the change history for older ones.
@@ -34,7 +36,7 @@ export function takerName(s: State, email: string): string {
 const operationName: Record<string, string> = {payment: 'Оплата', refund: 'Возврат', expense: 'Расход', salarypay: 'Выплата зарплаты'};
 const dmy = (d: string) => d.split('-').reverse().join('.');
 
-export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, onChild, onFile, onPrint}: Props) {
+export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, onChild, onFile, onPrint, balances}: Props) {
   const {tr, money, language} = useInterface();
   const [view, setView] = useState<View>('ops');
   const [from, setFrom] = useState(today);
@@ -70,6 +72,18 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
   const grid = new Map<string, Map<string, number>>();
   for (const l of inLines) { const row = grid.get(l.taker) ?? grid.set(l.taker, new Map()).get(l.taker)!; row.set(l.methodKey, (row.get(l.methodKey) ?? 0) + l.amount); }
   const gridMethods = methodColumns(s, inLines).filter(m => inLines.some(l => l.methodKey === m));
+  // income by group (the child's group now) and payment type; payments without a child go to one row of their own
+  const byGroup: GroupIncome[] = (() => {
+    const m = new Map<string, GroupIncome>();
+    for (const l of inLines) {
+      const c = l.childId ? child(l.childId) : undefined, id = c ? String(c.groupId || '') : '-';
+      const name = c ? s.groups.find(g => g.id === c.groupId)?.name || tr('Без группы') : tr('Без ребёнка');
+      const r = m.get(id) ?? m.set(id, {id, name, n: 0, kids: new Set(), by: {}, sum: 0}).get(id)!;
+      r.n++; r.sum += l.amount; r.by[l.methodKey] = (r.by[l.methodKey] ?? 0) + l.amount; if (c) r.kids.add(c.id);
+    }
+    const order = (id: string) => { const i = s.groups.findIndex(g => g.id === id); return i < 0 ? 1e6 + (id === '-' ? 1 : 0) : i; };
+    return [...m.values()].sort((a, b) => order(a.id) - order(b.id));
+  })();
 
   // ---- by day ----
   const dayMethods = methodColumns(s, shown).filter(m => shown.some(l => l.methodKey === m));
@@ -129,7 +143,15 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
       blocks: [{sheet: tr('Касса'), widths: [12, 16, 30, 14, 14, 18, 20, 36],
         head: [[{text: tr('Дата')}, {text: tr('Операция')}, {text: tr('Ребёнок / назначение')}, {text: tr('Приход в кассу')}, {text: tr('Расход из кассы')}, {text: tr('Тип оплаты')}, {text: tr('Кто записал')}, {text: tr('Комментарий')}]],
         rows: shown.map(l => [dmy(l.date), tr(operationName[l.type] ?? l.type), whatOf(l), l.dir === 'in' ? l.amount : null, l.dir === 'out' ? l.amount : null, label(l.methodKey), tr(takerName(s, l.taker)), String(l.note ?? '')]),
-        total: [tr('Итого'), '', '', flow.total.in, flow.total.out, '', tr('Остаток') + ': ' + money(flow.total.in - flow.total.out), '']}],
+        total: [tr('Итого'), '', '', flow.total.in, flow.total.out, '', tr('Остаток') + ': ' + money(flow.total.in - flow.total.out), '']},
+        {sheet: tr('Касса'), caption: tr('По типам оплаты'), head: [[{text: tr('Тип оплаты')}, {text: tr('Приход в кассу')}, {text: tr('Расход из кассы')}, {text: tr('Остаток')}]],
+          rows: dayMethods.map(m => [label(m), flow.total.inBy[m] ?? 0, flow.total.outBy[m] ?? 0, (flow.total.inBy[m] ?? 0) - (flow.total.outBy[m] ?? 0)]),
+          total: [tr('Итого'), flow.total.in, flow.total.out, flow.total.in - flow.total.out]},
+        ...(byGroup.length ? [{sheet: tr('По группам'), caption: tr('Оплаты по группам'),
+          head: [[{text: tr('Группа')}, {text: tr('Детей оплатили')}, {text: tr('Оплат')}, ...gridMethods.map(m => ({text: label(m)})), {text: tr('Всего')}, {text: tr('Доля')}]],
+          rows: byGroup.map(g => [g.name, g.kids.size, g.n, ...gridMethods.map(m => g.by[m] ?? 0), g.sum, flow.total.in ? Math.round(g.sum / flow.total.in * 100) + '%' : '']),
+          total: [tr('Итого'), byGroup.reduce((v, g) => v + g.kids.size, 0), inLines.length, ...gridMethods.map(m => flow.total.inBy[m] ?? 0), flow.total.in, '100%']} as DocBlock] : []),
+      ],
     };
   }
   const fileName = () => 'kassa-' + (view === 'sheet' ? 'bolalar' : view === 'days' ? 'kunlar' : 'operatsiyalar') + '-' + from + (from === to ? '' : '_' + to) + '.xlsx';
@@ -150,12 +172,7 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
       <label className="inline">{tr('с')}<input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)}/></label>
       <label className="inline">{tr('по')}<input type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)}/></label>
     </div>
-    {view !== 'sheet' && <div className="metricrow cashmetrics">
-      <div><span>{tr('Приход в кассу')}</span><strong className="goodtext">{money(flow.total.in)} <small>{tr('сум')}</small></strong><small>{inLines.length} {tr('оплат')}</small></div>
-      <div><span>{tr('Расход из кассы')}</span><strong className="debttext">{money(flow.total.out)} <small>{tr('сум')}</small></strong><small>{shown.length - inLines.length} {tr('операций')}</small></div>
-      <div><span>{tr('Остаток за период')}</span><strong>{money(flow.total.in - flow.total.out)} <small>{tr('сум')}</small></strong></div>
-      {dayMethods.map(m => <div key={m}><span>{label(m)}</span><strong>{money((flow.total.inBy[m] ?? 0) - (flow.total.outBy[m] ?? 0))} <small>{tr('сум')}</small></strong><small>+{money(flow.total.inBy[m] ?? 0)} · −{money(flow.total.outBy[m] ?? 0)}</small></div>)}
-    </div>}
+    {view !== 'sheet' && <CashOverview balances={balances ?? null} flow={flow.total} methods={dayMethods} label={label} out={shown.filter(l => l.dir === 'out')} kindOf={l => String(l.category || operationName[l.type])} ins={inLines.length} period={period} groups={byGroup} groupMethods={gridMethods} />}
     {view === 'sheet' && <div className="metricrow cashmetrics">
       <div><span>{tr('Нужно оплатить по посещаемости')}</span><strong>{money(all.due)} <small>{tr('сум')}</small></strong><small>{all.came} {tr('дн.')}</small></div>
       <div><span>{tr('Оплачено за период')}</span><strong className="goodtext">{money(all.paid)} <small>{tr('сум')}</small></strong></div>
@@ -179,14 +196,20 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
 
       {view === 'ops' && <>
         {grid.size > 0 && <div className="tablewrap cashgrid"><table><thead><tr><th>{tr('Кто принял')}</th>{gridMethods.map(m => <th key={m}>{label(m)}</th>)}<th>{tr('Итого')}</th></tr></thead>
-          <tbody>{[...grid].map(([t, row]) => <tr key={t}><td><strong>{tr(takerName(s, t))}</strong></td>{gridMethods.map(m => <td key={m}>{money(row.get(m) ?? 0)}</td>)}<td><strong>{money([...row.values()].reduce((a, b) => a + b, 0))}</strong></td></tr>)}</tbody></table></div>}
+          <tbody>{[...grid].map(([t, row]) => <tr key={t}><td><strong>{tr(takerName(s, t))}</strong></td>{gridMethods.map(m => <td key={m}>{money(row.get(m) ?? 0)}</td>)}<td><strong>{money([...row.values()].reduce((a, b) => a + b, 0))}</strong></td></tr>)}
+            <tr className="totalrow"><td>{tr('Итого')}</td>{gridMethods.map(m => <td key={m}>{money(flow.total.inBy[m] ?? 0)}</td>)}<td>{money(flow.total.in)}</td></tr></tbody></table></div>}
         <div className="tablewrap"><table><thead><tr><th>{tr('Дата')}</th><th>{tr('Ребёнок / назначение')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Тип оплаты')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th></tr></thead>
           <tbody>{shown.map(l => { const c = l.childId ? child(l.childId) : undefined; return <tr key={l.id}>
             <td>{dmy(l.date)}</td>
             <td>{c && onChild ? <button className="textbtn" type="button" onClick={() => onChild(c)}><strong>{c.name}</strong></button> : <strong>{whatOf(l)}</strong>}
               <small>{tr(operationName[l.type] ?? l.type)}</small></td>
             <td className={l.dir === 'out' ? 'debttext' : 'goodtext'}>{l.dir === 'out' ? '−' : '+'}{money(l.amount)}</td>
-            <td>{label(l.methodKey)}</td><td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td></tr>; })}</tbody></table>
+            <td>{label(l.methodKey)}</td><td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td></tr>; })}
+            {shown.length > 0 && <>
+              <tr className="totalrow"><td>{tr('Приход')}</td><td>{inLines.length} {tr('оплат')}</td><td className="goodtext">+{money(flow.total.in)}</td><td colSpan={3}>{dayMethods.filter(m => flow.total.inBy[m]).map(m => label(m) + ' ' + money(flow.total.inBy[m])).join(' · ')}</td></tr>
+              <tr className="totalrow"><td>{tr('Расход')}</td><td>{shown.length - inLines.length} {tr('операций')}</td><td className="debttext">−{money(flow.total.out)}</td><td colSpan={3}>{dayMethods.filter(m => flow.total.outBy[m]).map(m => label(m) + ' ' + money(flow.total.outBy[m])).join(' · ')}</td></tr>
+              <tr className="totalrow"><td>{tr('Итого')}</td><td>{shown.length}</td><td>{money(flow.total.in - flow.total.out)}</td><td colSpan={3}>{tr('приход минус расход')}</td></tr>
+            </>}</tbody></table>
           {!shown.length && <p className="empty muted"><Wallet size={16}/> {tr('За выбранный период операций нет')}</p>}</div>
       </>}
 
@@ -214,4 +237,51 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
       </>}
     </section>
   </>;
+}
+
+/**
+ * The cash desk at a glance (the user, 18.12: «kassadagi statistikalar … to'lov turlari qancha tushum bo'lgani, jadval pastlarida
+ * umumiy summalar, qaysi oraliqda qancha to'lov bo'lgan, kassada hozir qancha pul bor, qanchasi qayerga ketgani — umumiy
+ * ko'rinish»): the money now by payment type; for the period chosen — in, out and left by payment type with the totals, and where
+ * the money went by kind of expense.
+ */
+type GroupIncome = {id: string; name: string; n: number; kids: Set<string>; by: Record<string, number>; sum: number};
+function CashOverview({balances, flow, methods, label, out, kindOf, ins, period, groups, groupMethods}: {
+  groups: GroupIncome[]; groupMethods: string[];
+  balances: {name: string; amount: number}[] | null; flow: {in: number; out: number; inBy: Record<string, number>; outBy: Record<string, number>};
+  methods: string[]; label: (m: string) => string; out: FlowLine[]; kindOf: (l: FlowLine) => string; ins: number; period: string;
+}) {
+  const {tr, money, language} = useInterface();
+  const now = balances ? balances.filter(b => b.amount) : null;
+  const nowTotal = now ? now.reduce((a, b) => a + b.amount, 0) : 0;
+  const kinds = [...out.reduce((m, l) => { const k = kindOf(l); const v = m.get(k) ?? {n: 0, sum: 0}; v.n++; v.sum += Number(l.amount || 0); return m.set(k, v); }, new Map<string, {n: number; sum: number}>())].sort((a, b) => b[1].sum - a[1].sum);
+  const pct = (v: number, of: number) => of ? Math.round((v / of) * 100) + '%' : '—';
+  return <div className="cashov">
+    <div className="metricrow cashmetrics">
+      {now && <div className="cashnow"><span>{tr('Сейчас в кассе')}</span><strong>{money(nowTotal)} <small>{tr('сум')}</small></strong><small>{now.map(b => (paymentMethodLabel(b.name, language) || tr('Тип не указан')) + ' ' + money(b.amount)).join(' · ') || tr('пусто')}</small></div>}
+      <div><span>{tr('Приход за период')}</span><strong className="goodtext">{money(flow.in)} <small>{tr('сум')}</small></strong><small>{period} · {ins} {tr('оплат')}</small></div>
+      <div><span>{tr('Расход за период')}</span><strong className="debttext">{money(flow.out)} <small>{tr('сум')}</small></strong><small>{out.length} {tr('операций')}</small></div>
+      <div><span>{tr('Остаток за период')}</span><strong>{money(flow.in - flow.out)} <small>{tr('сум')}</small></strong><small>{tr('приход минус расход')}</small></div>
+    </div>
+    <div className="cashov-grid">
+      <section className="panel"><div className="panelhead"><h3>{tr('По типам оплаты')}</h3><p>{period}</p></div>
+        <div className="tablewrap"><table className="cashov-table"><thead><tr><th>{tr('Тип оплаты')}</th><th>{tr('Приход')}</th><th>{tr('Расход')}</th><th>{tr('Остаток')}</th>{now && <th>{tr('Сейчас в кассе')}</th>}</tr></thead>
+          <tbody>{methods.map(m => { const b = now?.find(x => x.name && label(x.name) === label(m)); return <tr key={m}><td><strong>{label(m)}</strong></td><td className="goodtext">{money(flow.inBy[m] ?? 0)}</td><td className="debttext">{money(flow.outBy[m] ?? 0)}</td><td>{money((flow.inBy[m] ?? 0) - (flow.outBy[m] ?? 0))}</td>{now && <td>{money(b?.amount ?? 0)}</td>}</tr>; })}
+            <tr className="totalrow"><td>{tr('Итого')}</td><td>{money(flow.in)}</td><td>{money(flow.out)}</td><td>{money(flow.in - flow.out)}</td>{now && <td>{money(nowTotal)}</td>}</tr></tbody></table>
+          {!methods.length && <p className="empty muted">{tr('За выбранный период операций нет')}</p>}</div>
+      </section>
+      <section className="panel"><div className="panelhead"><h3>{tr('Куда ушли деньги')}</h3><p>{period}</p></div>
+        <div className="tablewrap"><table className="cashov-table"><thead><tr><th>{tr('На что')}</th><th>{tr('Операций')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Доля')}</th></tr></thead>
+          <tbody>{kinds.map(([k, v]) => <tr key={k}><td><strong>{tr(k)}</strong></td><td>{v.n}</td><td className="debttext">{money(v.sum)}</td><td>{pct(v.sum, flow.out)}</td></tr>)}
+            {kinds.length > 0 && <tr className="totalrow"><td>{tr('Итого')}</td><td>{out.length}</td><td>{money(flow.out)}</td><td>100%</td></tr>}</tbody></table>
+          {!kinds.length && <p className="empty muted">{tr('За выбранный период расходов нет')}</p>}</div>
+      </section>
+      <section className="panel cashov-wide"><div className="panelhead"><h3>{tr('Оплаты по группам')}</h3><p>{period} · {tr('сколько оплатили родители каждой группы и какими типами оплаты')}</p></div>
+        <div className="tablewrap"><table className="cashov-table"><thead><tr><th>{tr('Группа')}</th><th>{tr('Детей оплатили')}</th><th>{tr('Оплат')}</th>{groupMethods.map(m => <th key={m}>{label(m)}</th>)}<th>{tr('Всего')}</th><th>{tr('Доля')}</th></tr></thead>
+          <tbody>{groups.map(g => <tr key={g.id}><td><strong>{g.name}</strong></td><td>{g.kids.size || ''}</td><td>{g.n}</td>{groupMethods.map(m => <td key={m}>{g.by[m] ? money(g.by[m]) : ''}</td>)}<td className="goodtext"><strong>{money(g.sum)}</strong></td><td>{pct(g.sum, flow.in)}</td></tr>)}
+            {groups.length > 0 && <tr className="totalrow"><td>{tr('Итого')}</td><td>{groups.reduce((v, g) => v + g.kids.size, 0)}</td><td>{groups.reduce((v, g) => v + g.n, 0)}</td>{groupMethods.map(m => <td key={m}>{money(flow.inBy[m] ?? 0)}</td>)}<td>{money(flow.in)}</td><td>100%</td></tr>}</tbody></table>
+          {!groups.length && <p className="empty muted">{tr('За выбранный период оплат нет')}</p>}</div>
+      </section>
+    </div>
+  </div>;
 }

@@ -1,4 +1,5 @@
 'use client';
+import {groupDigits} from '../lib/money-input';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {Check,X} from 'lucide-react';
 import {useInterface} from '../lib/language';
@@ -31,6 +32,7 @@ export function SalesForm({spec,s,viewer,act,busy,close,openLead,waitlist}:{spec
   return <label className={'crm-field'+(full?' full':'')} key={key}><span>{tr(label)}{required&&<b aria-hidden="true"> *</b>}</span>
    {options?<select value={val[key]??''} required={required} onChange={e=>update(key,e.target.value)}>{options.map(opt=>{const [id,name]=Array.isArray(opt)?opt:[opt,opt];return <option key={id} value={id}>{tr(name)}</option>})}</select>
    :type==='textarea'?<textarea rows={2} required={required} value={val[key]??''} maxLength={1000} onChange={e=>update(key,e.target.value)}/>
+   :type==='money'?<input type="text" inputMode="numeric" autoComplete="off" className="moneyinput" pattern="[0-9 ]*" title={tr('Только цифры, например 30 000 000')} required={required} value={groupDigits(val[key]??'')} onChange={e=>update(key,e.target.value.replace(/\D/g,''))}/>
    :<input type={type} required={required} value={val[key]??''} min={type==='number'?0:undefined} max={key==='birth'?day:undefined} maxLength={key==='age'?20:250} onChange={e=>update(key,e.target.value)}/>}</label>;
  }
  const blank=(label:string):[string,string]=>['',label];
@@ -82,7 +84,7 @@ export function SalesForm({spec,s,viewer,act,busy,close,openLead,waitlist}:{spec
    {field('parent','Родитель / законный представитель','text',true)}{field('phone','Телефон родителя','tel',true)}
    {field('childId','Карточка ребёнка','text',false,[blank('Создать карточку при зачислении'),...childCandidates.map(x=>[x.id,x.name+' · '+x.birth] as [string,string])],true)}
    {field('groupId','Группа','text',true,[blank('Выберите группу'),...groups])}{field('start','Дата поступления','date',true)}
-   {field('plan','Тип тарифа','text',true,['Месячный','За день'])}{field('fee','Тариф, сум','number',true)}{field('discount','Скидка, сум','number',true)}
+   {field('plan','Тип тарифа','text',true,['Месячный','За день'])}{field('fee','Тариф, сум','money',true)}{field('discount','Скидка, сум','money',true)}
   </>}
   {k==='merge'&&field('duplicateId','Заявка для объединения','text',true,[blank('Выберите заявку'),...duplicates.map(d=>[d.id,(d.name||d.parent)+' · '+d.created.replace('T',' ')] as [string,string])],true)}
   {k==='reopen'&&field('note','Причина возврата','textarea',true,undefined,true)}

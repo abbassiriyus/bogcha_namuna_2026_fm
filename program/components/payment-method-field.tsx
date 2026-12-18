@@ -1,5 +1,6 @@
 'use client';
 
+import {groupDigits} from '../lib/money-input';
 import { useId, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useInterface } from '../lib/language';
@@ -44,7 +45,7 @@ export function SplitPaymentField({state,suggested}:{state:State;suggested?:numb
         <option value="" disabled>{tr('Выберите тип оплаты')}</option>
         {methods.map(name=><option key={name} value={name}>{paymentMethodLabel(name,language)}</option>)}
       </select>
-      <input name={'part_amount_'+i} type="number" min={1} step={1} required placeholder={tr('Сумма, сум')} value={r.amount} onChange={e=>change(i,'amount',e.target.value)} aria-label={tr('Сумма, сум')}/>
+      <input type="text" inputMode="numeric" autoComplete="off" className="moneyinput" pattern="[1-9][0-9 ]*" title={tr('Только цифры, например 30 000 000')} required placeholder={tr('Сумма, сум')} value={groupDigits(r.amount)} onChange={e=>change(i,'amount',e.target.value.replace(/\D/g,''))} aria-label={tr('Сумма, сум')}/><input type="hidden" name={'part_amount_'+i} value={r.amount}/>
       {rows.length>2&&<button type="button" className="iconbtn" aria-label={tr('Убрать')} onClick={()=>setRows(list=>list.filter((_,k)=>k!==i))}>✕</button>}
     </div>)}
     <div className="split-foot">{rows.length<4&&<button type="button" className="textbtn" onClick={()=>setRows(list=>[...list,{method:methods.find(m=>!list.some(r=>r.method===m))??'',amount:''}])}><Plus size={13}/> {tr('Ещё один тип оплаты')}</button>}

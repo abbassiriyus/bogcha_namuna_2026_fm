@@ -24,7 +24,7 @@ async function ask(path:string,body?:unknown):Promise<Info>{
  return j;
 }
 
-export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
+export function PhoneWindow({s,openLead,onlyCalls=false}:{s:State;openLead?:(id:string)=>void;/** outside CRM: the window shows only while a call rings or goes on */onlyCalls?:boolean}){
  const {tr}=useInterface();
  const [info,setInfo]=useState<Info|null>(null),[want,setWant]=useState(()=>read('namuna-phone-on')!=='0'),[line,setLine]=useState<Line>('off'),[why,setWhy]=useState('');
  const [open,setOpen]=useState(()=>read('namuna-phone-open')==='1'),[number,setNumber]=useState(''),[talk,setTalk]=useState<Talk|null>(null),[muted,setMuted]=useState(false),[now,setNow]=useState(0),[note,setNote]=useState('');
@@ -88,6 +88,7 @@ export function PhoneWindow({s,openLead}:{s:State;openLead?:(id:string)=>void}){
  const tone=off?'none':line==='online'?(talk?'talk':'on'):line==='connecting'?'wait':line==='error'?'bad':'idle';
  const flip=()=>{const v=!want;setWant(v);write('namuna-phone-on',v?'1':'0')},fold=()=>{const v=!open;setOpen(v);write('namuna-phone-open',v?'1':'0')};
  const others=(info.online??[]).filter(o=>o.ext!==info.ext||!info.ext);
+ if(onlyCalls&&!talk)return <audio ref={audio} autoPlay hidden/>;
  return <div ref={box} className={'phone '+tone+(open?' open':'')+(talk?.phase==='ring'?' ringing':'')} style={pos?{left:pos.x,top:pos.y,right:'auto',bottom:'auto'}:undefined} role="region" aria-label={tr('Телефон')}>
   <audio ref={audio} autoPlay/>
   <header onPointerDown={grab} title={tr('Потяните, чтобы переставить окно')}><GripVertical size={14} className="phone-grip"/><i className="phone-dot"/><strong>{tr('Телефон')}{info.ext?' · '+info.ext:''}</strong><span>{label}</span>

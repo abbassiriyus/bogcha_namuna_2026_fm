@@ -2,7 +2,7 @@ import type {State} from './model';
 import {emptyBook,identify,mayRead,type Principal} from './roles.ts';
 import {applyCall,applyReview,gardenFacts,type CallLink} from './crm-calls.ts';
 import {staffKey} from './crm-data.ts';
-import {advisorFacts} from './advisor.ts';
+import {advisorFacts,advisorPeople} from './advisor.ts';
 import {today} from './model.ts';
 import {AccessDenied,applyAction,visibleState} from './role-state.ts';
 
@@ -69,8 +69,9 @@ function fromCalls(request:Request,secret:string){
 }
 export async function callsReference(request:Request,store:NurseryStore,secret:string){
   if(!fromCalls(request,secret))return json({error:'Не найдено'},404);
-  // ?facts=1 — the kindergarten's numbers for the AI adviser (totals only)
-  if(new URL(request.url).searchParams.get('facts'))return json({text:advisorFacts((await store.read()).state,today())});
+  // ?facts=1 — the kindergarten's numbers for the AI adviser: the totals, then every child, worker and request under a code;
+  // names = the codes → names table, kept by the calls service on this server (it never goes to the AI)
+  if(new URL(request.url).searchParams.get('facts')){const st=(await store.read()).state,day=today(),people=advisorPeople(st,day);return json({text:advisorFacts(st,day)+'\n'+people.text,names:people.names});}
   return json(gardenFacts((await store.read()).state));
 }
 /** The calls service tells what happened on the telephone: finished calls and what the AI heard in them. */
