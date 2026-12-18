@@ -51,7 +51,7 @@ export function DaySummary({s, today, onCash}: {s: State; today: string; onCash?
       <td>{what(l)}</td>
       <td>{label(String(l.method ?? ''))}</td>
       <td className="numeric debttext"><strong>{money(Number(l.amount || 0))}</strong></td>
-    </tr>)}</tbody></table></div>
+    </tr>)}<tr className="totalrow"><td>{tr('Итого')}</td><td>{outs.length} {tr('операций')}</td><td></td><td className="numeric">{money(flow.out)}</td></tr></tbody></table></div>
       : <p className="empty muted">{tr('В этот день расходов нет')}</p>}
   </section>;
 }

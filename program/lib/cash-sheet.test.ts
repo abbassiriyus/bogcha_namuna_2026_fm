@@ -70,7 +70,8 @@ test('money in and out by day and by payment method; cancelled lines do not coun
   const flow = cashFlow(cashLines(s, '2026-11-01', '2026-11-30'));
   assert.deepEqual([flow.total.in, flow.total.out], [1000000, 350000]);
   assert.deepEqual(flow.total.inBy, {'Наличные': 1000000});
-  assert.deepEqual(flow.total.outBy, {'Наличные': 50000, 'Карта': 300000});
+  // expenses are always paid in cash, whatever type is sent
+  assert.deepEqual(flow.total.outBy, {'Наличные': 350000});
   assert.deepEqual(flow.days.map(([d, f]) => [d, f.in, f.out]), [['2026-11-03', 0, 300000], ['2026-11-02', 1000000, 50000]]);
 });
 

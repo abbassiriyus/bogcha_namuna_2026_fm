@@ -114,7 +114,9 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
           <tbody>{moves.map(move => <tr key={move.id}>
             <td>{move.date}</td><td>{products.find(product => product.id === move.productId)?.name}</td>
             <td>{tr(move.kind === 'in' ? 'Приход' : 'Списание')}</td><td>{move.qty} {tr(products.find(product => product.id === move.productId)?.unit ?? '')}</td><td>{money(move.price)}{tr(' сум')}</td><td>{money(move.qty * move.price)}{tr(' сум')}</td><td>{move.note}</td>
-          </tr>)}</tbody>
+          </tr>)}
+          {moves.length > 0 && <><tr className="totalrow"><td>{tr('Итого')}: {tr('Приход')}</td><td></td><td></td><td></td><td></td><td>{money(total('in'))}{tr(' сум')}</td><td></td></tr>
+            <tr className="totalrow"><td>{tr('Итого')}: {tr('Списание')}</td><td></td><td></td><td></td><td></td><td>{money(total('out'))}{tr(' сум')}</td><td></td></tr></>}</tbody>
         </table>
       </div>
     </section>

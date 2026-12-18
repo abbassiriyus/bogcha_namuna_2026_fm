@@ -4,9 +4,9 @@
 // per group, what each child is to pay by the days they came, what they paid by each payment method, the debt or the overpayment.
 // Every view downloads as an Excel file (.xlsx) or opens as a page to print / save as PDF.
 import {useMemo, useState} from 'react';
-import {Download, FileText, Minus, Plus, Search, Wallet} from 'lucide-react';
+import {Download, FileText, Minus, Plus, Search, Trash2, Wallet} from 'lucide-react';
 import {useInterface} from '../lib/language';
-import {paymentMethodLabel, type Row, type State} from '../lib/model';
+import {paymentMethodLabel, paymentStreams, type Row, type State} from '../lib/model';
 import {cashFlow, cashLines, childrenSheet, methodColumns, paidColumns, periods, sumRows, type FlowLine, type PeriodName, type SheetGroup, type SheetRow} from '../lib/cash-sheet';
 import {docHtml, docXlsx, type Doc, type DocBlock, type DocValue} from '../lib/table-doc';
 
@@ -17,6 +17,8 @@ type Props = {
   onFile: (name: string, bytes: Uint8Array<ArrayBuffer>) => void; onPrint: (html: string) => void;
   /** the money in the cash desk now, by payment type (all the time, not the period); null — the viewer does not see the whole ledger */
   balances?: {name: string; amount: number}[] | null;
+  /** the admin deletes an operation (it is cancelled with a reason: gone from every sum, kept in the change history) */
+  onVoid?: (line: Row) => void;
 };
 
 // The person who recorded a line: stored on new lines, taken from the change history for older ones.
@@ -36,7 +38,7 @@ export function takerName(s: State, email: string): string {
 const operationName: Record<string, string> = {payment: 'Оплата', refund: 'Возврат', expense: 'Расход', salarypay: 'Выплата зарплаты'};
 const dmy = (d: string) => d.split('-').reverse().join('.');
 
-export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, onChild, onFile, onPrint, balances}: Props) {
+export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, onChild, onFile, onPrint, balances, onVoid}: Props) {
   const {tr, money, language} = useInterface();
   const [view, setView] = useState<View>('ops');
   const [from, setFrom] = useState(today);
@@ -71,7 +73,7 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
   const inLines = shown.filter(l => l.dir === 'in');
   const grid = new Map<string, Map<string, number>>();
   for (const l of inLines) { const row = grid.get(l.taker) ?? grid.set(l.taker, new Map()).get(l.taker)!; row.set(l.methodKey, (row.get(l.methodKey) ?? 0) + l.amount); }
-  const gridMethods = methodColumns(s, inLines).filter(m => inLines.some(l => l.methodKey === m));
+  const gridMethods = methodColumns(s, inLines).filter(m => paymentStreams.includes(m) || inLines.some(l => l.methodKey === m));
   // income by group (the child's group now) and payment type; payments without a child go to one row of their own
   const byGroup: GroupIncome[] = (() => {
     const m = new Map<string, GroupIncome>();
@@ -86,7 +88,7 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
   })();
 
   // ---- by day ----
-  const dayMethods = methodColumns(s, shown).filter(m => shown.some(l => l.methodKey === m));
+  const dayMethods = methodColumns(s, shown).filter(m => paymentStreams.includes(m) || shown.some(l => l.methodKey === m));
 
   // ---- children's sheet ----
   const groups = useMemo(() => sheet ? childrenSheet(s, from, to, tr('Без группы')) : [], [s, from, to, sheet, tr]);
@@ -198,17 +200,17 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
         {grid.size > 0 && <div className="tablewrap cashgrid"><table><thead><tr><th>{tr('Кто принял')}</th>{gridMethods.map(m => <th key={m}>{label(m)}</th>)}<th>{tr('Итого')}</th></tr></thead>
           <tbody>{[...grid].map(([t, row]) => <tr key={t}><td><strong>{tr(takerName(s, t))}</strong></td>{gridMethods.map(m => <td key={m}>{money(row.get(m) ?? 0)}</td>)}<td><strong>{money([...row.values()].reduce((a, b) => a + b, 0))}</strong></td></tr>)}
             <tr className="totalrow"><td>{tr('Итого')}</td>{gridMethods.map(m => <td key={m}>{money(flow.total.inBy[m] ?? 0)}</td>)}<td>{money(flow.total.in)}</td></tr></tbody></table></div>}
-        <div className="tablewrap"><table><thead><tr><th>{tr('Дата')}</th><th>{tr('Ребёнок / назначение')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Тип оплаты')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th></tr></thead>
+        <div className="tablewrap"><table><thead><tr><th>{tr('Дата')}</th><th>{tr('Ребёнок / назначение')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Тип оплаты')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th>{onVoid && <th></th>}</tr></thead>
           <tbody>{shown.map(l => { const c = l.childId ? child(l.childId) : undefined; return <tr key={l.id}>
             <td>{dmy(l.date)}</td>
             <td>{c && onChild ? <button className="textbtn" type="button" onClick={() => onChild(c)}><strong>{c.name}</strong></button> : <strong>{whatOf(l)}</strong>}
               <small>{tr(operationName[l.type] ?? l.type)}</small></td>
             <td className={l.dir === 'out' ? 'debttext' : 'goodtext'}>{l.dir === 'out' ? '−' : '+'}{money(l.amount)}</td>
-            <td>{label(l.methodKey)}</td><td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td></tr>; })}
+            <td>{label(l.methodKey)}</td><td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td>{onVoid && <td><button type="button" className="iconbtn dangerbtn" title={tr('Удалить операцию')} aria-label={tr('Удалить операцию')} onClick={() => onVoid(l)}><Trash2 size={15}/></button></td>}</tr>; })}
             {shown.length > 0 && <>
-              <tr className="totalrow"><td>{tr('Приход')}</td><td>{inLines.length} {tr('оплат')}</td><td className="goodtext">+{money(flow.total.in)}</td><td colSpan={3}>{dayMethods.filter(m => flow.total.inBy[m]).map(m => label(m) + ' ' + money(flow.total.inBy[m])).join(' · ')}</td></tr>
-              <tr className="totalrow"><td>{tr('Расход')}</td><td>{shown.length - inLines.length} {tr('операций')}</td><td className="debttext">−{money(flow.total.out)}</td><td colSpan={3}>{dayMethods.filter(m => flow.total.outBy[m]).map(m => label(m) + ' ' + money(flow.total.outBy[m])).join(' · ')}</td></tr>
-              <tr className="totalrow"><td>{tr('Итого')}</td><td>{shown.length}</td><td>{money(flow.total.in - flow.total.out)}</td><td colSpan={3}>{tr('приход минус расход')}</td></tr>
+              <tr className="totalrow"><td>{tr('Приход')}</td><td>{inLines.length} {tr('оплат')}</td><td className="goodtext">+{money(flow.total.in)}</td><td colSpan={onVoid ? 4 : 3}>{dayMethods.filter(m => flow.total.inBy[m]).map(m => label(m) + ' ' + money(flow.total.inBy[m])).join(' · ')}</td></tr>
+              <tr className="totalrow"><td>{tr('Расход')}</td><td>{shown.length - inLines.length} {tr('операций')}</td><td className="debttext">−{money(flow.total.out)}</td><td colSpan={onVoid ? 4 : 3}>{dayMethods.filter(m => flow.total.outBy[m]).map(m => label(m) + ' ' + money(flow.total.outBy[m])).join(' · ')}</td></tr>
+              <tr className="totalrow"><td>{tr('Итого')}</td><td>{shown.length}</td><td>{money(flow.total.in - flow.total.out)}</td><td colSpan={onVoid ? 4 : 3}>{tr('приход минус расход')}</td></tr>
             </>}</tbody></table>
           {!shown.length && <p className="empty muted"><Wallet size={16}/> {tr('За выбранный период операций нет')}</p>}</div>
       </>}

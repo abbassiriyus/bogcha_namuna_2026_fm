@@ -1,7 +1,7 @@
 // The cash desk's numbers for any period: money in and out (by day and by payment method), and the children's sheet
 // in the shape of the kindergarten's own Excel file — per group: price of a day, days came, the kindergarten fee,
 // days not come, what is to be paid by attendance, what was paid by each payment method, and the debt or the overpayment.
-import {paymentMethodKey, paymentMethodList, billingDays, billsByDays, type Row, type State} from './model.ts';
+import {paymentMethodKey, paymentStreams, billingDays, billsByDays, type Row, type State} from './model.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
@@ -37,7 +37,7 @@ export function cashLines(s: State, from: string, to: string): FlowLine[] {
 }
 // Payment methods as columns: the standard ones always, in their order, then any other found in the lines.
 export function methodColumns(s: State, lines: Row[]): string[] {
-  const keys = paymentMethodList(s).slice(0, 4).map(paymentMethodKey);
+  const keys = [...paymentStreams];
   for (const l of lines) { const k = l.methodKey ?? (l.method ? paymentMethodKey(String(l.method)) : ''); if (!keys.includes(k)) keys.push(k); }
   return keys;
 }

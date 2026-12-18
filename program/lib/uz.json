@@ -1106,5 +1106,15 @@
   "Нажмите на баланс ребёнка — откроется его счёт по месяцам": "Bolaning balansini bosing — oylar bo‘yicha hisobi ochiladi",
   "Счёт по месяцам и история оплат": "Oylar bo‘yicha hisob va to‘lovlar tarixi",
   "история": "tarix",
-  "Оплачено в этом месяце": "Shu oy to‘langan"
+  "Оплачено в этом месяце": "Shu oy to‘langan",
+  "Расход выдаётся из наличных денег кассы.": "Chiqim kassadagi naqd puldan beriladi.",
+  "Тип оплаты за период: любой": "Davrdagi to‘lov turi: istalgan",
+  "Платили за период": "Davrda to‘laganlar",
+  "Оплаты за период": "Davr to‘lovlari",
+  "Удалить операцию": "Amalni o‘chirish",
+  "Операция исчезнет из кассы, лицевых счетов и всех итогов. Запись с причиной останется только в журнале изменений.": "Amal kassadan, hisob varaqalaridan va barcha jamilardan yo‘qoladi. Sababi bilan yozuv faqat o‘zgarishlar jurnalida qoladi.",
+  "Причина удаления": "O‘chirish sababi",
+  "Удалено": "O‘chirilgan",
+  "Скрыть удалённые": "O‘chirilganlarni yashirish",
+  "Показать удалённые": "O‘chirilganlarni ko‘rsatish"
 }

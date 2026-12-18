@@ -228,3 +228,22 @@ td.paidcell{text-align:right;white-space:nowrap}
 .kidtable .person{min-width:0}
 .kidtable td small{white-space:nowrap}
 .kidtable .kidstatus{display:table;margin-top:4px;font-size:11px}
+.kidperiod{padding-top:0}
+.kidtable tr.totalrow td span{display:block}
+.kidtable tr.totalrow td small{display:block;font-weight:400;color:#7a849c}
+.kidtable .person .avatar{display:none}
+.kidtable .person{gap:0}
+.iconbtn.dangerbtn{color:#b42318}
+.iconbtn.dangerbtn:hover{background:#fde8e7}
+
+/* ---- 17. Deleted operations: hidden by default; shown muted, only the sum struck out ---- */
+tr.voided td{opacity:.6}
+tr.voided td.numeric{text-decoration:line-through}
+.voidnote{color:#b42318!important}
+.voidtoggle{margin:10px 16px}
+
+/* ---- 17. Deleted operations: hidden by default; shown muted, only the sum struck out ---- */
+tr.voided td{opacity:.6}
+tr.voided td.numeric{text-decoration:line-through}
+.voidnote{color:#b42318!important}
+.voidtoggle{margin:10px 16px}

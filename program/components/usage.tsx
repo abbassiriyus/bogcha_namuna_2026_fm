@@ -91,7 +91,11 @@ export function UsagePanel({s, month, compact, onOpen, onChild, onExport, onRefu
           <td>{sum(r.paid)}<small>{r.paidDays} {tr('дн. оплачено')}{r.monthPaid > 0 ? '' : ' · ' + tr('в этом месяце нет оплаты')}</small></td>
           <td>{balanceCell(r.left, r.leftDays)}{onRefund && refundable(r) > 0 && <button className="textbtn refundbtn" type="button" onClick={() => onRefund(r.child, refundable(r))}>{tr('Вернуть остаток')}</button>}</td>
           {current && <td>{balanceCell(r.endLeft)}<small>{tr('ещё')} {days(r.aheadDays)} → {days(r.endMonthDays)} {tr('за месяц')}</small></td>}
-        </tr>)}</tbody>
+        </tr>)}
+        {shown.length > 0 && <tr className="totalrow"><td>{tr('Итого')}: {shown.length}</td><td></td><td>{days(shown.reduce((v, r) => v + r.monthDays, 0))}</td>
+          {!compact && <td>{sum(shown.reduce((v, r) => v + r.monthCost, 0))}</td>}<td>{sum(shown.reduce((v, r) => v + r.paid, 0))}</td>
+          <td><span className="debttext">{tr('Долг')}: {sum(-shown.reduce((v, r) => v + Math.min(0, r.left), 0))}</span><small>{tr('Остаток')}: {money(shown.reduce((v, r) => v + Math.max(0, r.left), 0))} {tr('сум')}</small></td>
+          {current && <td></td>}</tr>}</tbody>
       </table>
       {!rows.length && <p className="muted hint">{tr(all.length ? 'По выбранному фильтру никого нет.' : 'Нет детей с посещениями или оплатами.')}</p>}
     </div>

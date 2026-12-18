@@ -17,12 +17,19 @@ function requireThat(ok:any,msg:string):asserts ok {if(!ok)throw new Error(msg)}
 const pick=(row:Row,keys:string[])=>Object.fromEntries(keys.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
 
 // Keep the original ledger values for existing integrations and records.
+// Money comes in three streams — cash, bank transfer, card (the user, 18.12: «to'lov 3 ta oqimda keladi naqd, perechisleniye,
+// karta … rasxodlar esa naqd puldan bo'ladi»): these are offered and always shown apart; Click is no longer offered, old Click
+// lines keep their name. Expenses are always paid in cash.
 const standardPaymentMethods = [
  {value:'Наличные', ru:'Наличные', uz:'Naqd pul'},
- {value:'Карта', ru:'Карта / терминал', uz:'Karta / terminal'},
  {value:'Перевод', ru:'Перечисление (банк)', uz:'Perechisleniye (bank)', also:['Банковский перевод','Bank o‘tkazmasi','Перечисление','Perechisleniye','Bank']},
- {value:'Click', ru:'Click', uz:'Click'},
+ {value:'Карта', ru:'Карта / терминал', uz:'Karta / terminal'},
+ {value:'Click', ru:'Click', uz:'Click', retired:true},
 ];
+export const paymentStreams = ['Наличные','Перевод','Карта'];
+export const expenseMethod = 'Наличные';
+/** The three streams first, then any other payment type that was used. */
+export const streamColumns = (used:Iterable<string>) => [...paymentStreams, ...[...new Set(used)].filter(k => k && !paymentStreams.includes(k))];
 // Payme is no longer offered (the kindergarten takes cash, card, Click and bank transfer); old Payme lines keep their name.
 const cleanMethod = (text:string) => text.normalize('NFC').trim().replace(/\s+/gu,' ');
 const foldMethod = (text:string) => cleanMethod(text).toLowerCase().replace(/[’‘ʻʼ]/gu,"'");
@@ -94,7 +101,7 @@ export function paymentMethodList(s:State) {
   const key = paymentMethodKey(raw);
   if (!names.has(key)) names.set(key,cleanMethod(raw));
  }
- standardPaymentMethods.forEach(method=>include(method.value));
+ standardPaymentMethods.forEach(method=>{if(!(method as {retired?:boolean}).retired)include(method.value)});
  s.paymentMethods?.forEach(include);
  s.ledger.forEach(line=>{if (usesPaymentMethod(line.type)) include(line.method)});
  return Array.from(names.values());
@@ -402,6 +409,7 @@ export function reduce(input:State, action:Row, actor:string):State {
    for(const part of parts){amount(part?.amount);requireThat(str(part.method,60)&&part.method.trim(),'Выберите тип оплаты');}
    requireThat(parts.reduce((a,x)=>a+x.amount,0)===p.amount,'Сумма частей не равна сумме оплаты');
   }requireThat(validDate(p.date),'Проверьте дату');open(p.date);
+  if(p.type==='expense'&&p.parts===undefined)p.method=expenseMethod;
   requireThat(str(p.note,1000)&&str(p.category)&&str(p.method),'Проверьте поля');
   if(['charge','payment','credit','refund'].includes(p.type))requireThat(s.children.some(c=>c.id===p.childId),'Выберите ребёнка');
   if(['salary','salarypay'].includes(p.type))requireThat(s.staff.some(c=>c.id===p.staffId),'Выберите сотрудника');

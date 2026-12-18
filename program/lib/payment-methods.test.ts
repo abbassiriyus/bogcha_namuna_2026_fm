@@ -20,13 +20,13 @@ function fixture() {
 test('add a reusable type independently of money, preserving spelling and rejecting duplicates',()=>{
  const f=fixture();
  const before=paymentMethodList(f.state);
- assert.deepEqual(before,['Наличные','Карта','Перевод','Click']);
+ assert.deepEqual(before,['Наличные','Перевод','Карта']);
  const action=f.act('paymentMethod',{name:'  Namuna   Pay  '});
  assert.deepEqual(paymentMethodList(f.state),[...before,'Namuna Pay']);
  assert.equal(f.state.ledger.length,0);
  assert.equal(balance(f.state,'child'),0);
  assert.deepEqual(reduce(f.state,action,'retry'),f.state);
- for(const name of ['namuna pay','CLICK','Bank o‘tkazmasi','Карта / терминал'])
+ for(const name of ['namuna pay','Bank o‘tkazmasi','Карта / терминал'])
   assert.throws(()=>f.act('paymentMethod',{name}),/уже есть/);
  assert.throws(()=>f.act('paymentMethod',{name:'   '}),/тип оплаты/);
  assert.throws(()=>f.act('paymentMethod',{name:'x'.repeat(61)}),/60/);
@@ -45,7 +45,8 @@ test('a receipt can create its type atomically, and all cash directions use it',
  f.post('expense','OSON PAY',3000);
  f.post('salarypay','oson pay',2000);
  f.post('salary','Oson Pay',900000);
- assert.equal(balancesByPaymentMethod(f.state).find(x=>x.name==='Oson Pay')?.amount,75000);
+ // the expense goes out of cash, not out of «Oson Pay»
+ assert.equal(balancesByPaymentMethod(f.state).find(x=>x.name==='Oson Pay')?.amount,78000);
  assert.deepEqual(f.state.ledger.filter(l=>l.type==='refund').map(l=>l.method),['Oson Pay']);
  const expense=f.state.ledger.find(l=>l.type==='expense')!;
  f.act('void',{id:expense.id,reason:'Test'});
