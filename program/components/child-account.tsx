@@ -83,16 +83,15 @@ export function ChildAccount({s, child, today, onPay}: {s: State; child: Row; to
 
     <section className="panel"><div className="panelhead"><div><h3>{tr('По месяцам')}</h3><p>{tr('сколько пришёл, сколько начислено и сколько оплачено каждым типом оплаты')}</p></div></div>
       <div className="tablewrap"><table className="acct-table"><thead>
-        <tr><th rowSpan={2}>{tr('Месяц')}</th><th rowSpan={2}>{tr('Плата за сад')}</th><th colSpan={4}>{tr('Посещение, дней')}</th><th rowSpan={2}>{tr('Начислено')}</th><th rowSpan={2}>{tr('Скидка / зачёт')}</th>
-          <th colSpan={methods.length + 1}>{tr('Оплачено')}</th>{total.refund > 0 && <th rowSpan={2}>{tr('Возврат')}</th>}<th rowSpan={2}>{tr('На конец месяца')}</th></tr>
-        <tr><th>{tr('Пришёл')}</th><th>{tr('Болел')}</th><th>{tr('По заявл.')}</th><th>{tr('Без причины')}</th>{methods.map(k => <th key={k}>{label(k)}</th>)}<th>{tr('Всего')}</th></tr></thead>
+        <tr><th rowSpan={2}>{tr('Месяц')}</th><th rowSpan={2}>{tr('Плата за сад')}</th><th colSpan={methods.length + 1}>{tr('Оплачено')}</th><th colSpan={4}>{tr('Посещение, дней')}</th><th rowSpan={2}>{tr('Начислено')}</th><th rowSpan={2}>{tr('Скидка / зачёт')}</th>{total.refund > 0 && <th rowSpan={2}>{tr('Возврат')}</th>}<th rowSpan={2}>{tr('На конец месяца')}</th></tr>
+        <tr>{methods.map(k => <th key={k}>{label(k)}</th>)}<th>{tr('Всего')}</th><th>{tr('Пришёл')}</th><th>{tr('Болел')}</th><th>{tr('По заявл.')}</th><th>{tr('Без причины')}</th></tr></thead>
         <tbody>{months.map(r => <tr key={r.month}><td><strong>{monthName(r.month, language)}</strong></td><td>{money(r.fee)}{r.plan === 'За день' && <small>{tr('в день')}</small>}</td>
+          {methods.map(k => <td key={k}>{r.paidBy[k] ? money(r.paidBy[k]) : ''}</td>)}<td className="goodtext"><strong>{r.paid ? money(r.paid) : ''}</strong></td>
           <td>{r.came || ''}</td><td>{r.sick || ''}</td><td>{r.leave || ''}</td><td>{r.noWhy || ''}</td>
           <td>{r.charged ? money(r.charged) : ''}</td><td>{r.credit ? money(r.credit) : ''}</td>
-          {methods.map(k => <td key={k}>{r.paidBy[k] ? money(r.paidBy[k]) : ''}</td>)}<td className="goodtext"><strong>{r.paid ? money(r.paid) : ''}</strong></td>
           {total.refund > 0 && <td>{r.refund ? money(r.refund) : ''}</td>}<td>{state(r.end)}</td></tr>)}
-          {months.length > 0 && <tr className="totalrow"><td>{tr('Итого')}</td><td></td><td>{total.came}</td><td>{total.sick}</td><td>{total.leave}</td><td>{total.noWhy}</td><td>{money(total.charged)}</td><td>{money(total.credit)}</td>
-            {methods.map(k => <td key={k}>{money(total.paidBy[k] ?? 0)}</td>)}<td>{money(total.paid)}</td>{total.refund > 0 && <td>{money(total.refund)}</td>}<td>{state(now)}</td></tr>}</tbody></table>
+          {months.length > 0 && <tr className="totalrow"><td>{tr('Итого')}</td><td></td>{methods.map(k => <td key={k}>{money(total.paidBy[k] ?? 0)}</td>)}<td>{money(total.paid)}</td>
+            <td>{total.came}</td><td>{total.sick}</td><td>{total.leave}</td><td>{total.noWhy}</td><td>{money(total.charged)}</td><td>{money(total.credit)}</td>{total.refund > 0 && <td>{money(total.refund)}</td>}<td>{state(now)}</td></tr>}</tbody></table>
         {!months.length && <p className="empty muted">{tr('Записей по счёту пока нет')}</p>}</div>
     </section>
 

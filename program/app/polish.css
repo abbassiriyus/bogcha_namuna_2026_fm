@@ -220,3 +220,11 @@ input.moneyinput{font-variant-numeric:tabular-nums;letter-spacing:.2px}
 .acct-metrics .acct-now,.acct-metrics .acct-now span{font-size:24px;font-weight:800}
 .acct-table{font-size:13px}
 .acct-table td,.acct-table th{padding-left:8px!important;padding-right:8px!important}
+th.paidhead{text-align:center!important;border-bottom:1px solid #e3e8f2}
+td.paidcell{text-align:right;white-space:nowrap}
+.kidtable th{white-space:normal;line-height:1.25}
+.kidtable th,.kidtable td{padding-left:8px!important;padding-right:8px!important}
+.kidtable th.paidhead{text-align:center!important}
+.kidtable .person{min-width:0}
+.kidtable td small{white-space:nowrap}
+.kidtable .kidstatus{display:table;margin-top:4px;font-size:11px}
