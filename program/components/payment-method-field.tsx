@@ -30,28 +30,21 @@ export function PaymentMethodField({state}:{state:State}) {
   </div>;
 }
 
-// One payment paid in several ways (half in cash, half by card …): up to four lines of a way and its sum.
-// The form fields are part_method_N / part_amount_N; the page turns them into the «parts» of one payment.
+// One payment paid in several ways (cash + card …): one sum box per payment type, side by side, and the total (the user,
+// 18.12: «naqd va karta to'lagan holatlarda … to'lov turiga ham 3 ta ustun»). Only the filled boxes become the «parts» of the
+// payment: hidden part_method_N / part_amount_N fields, N counted over the filled ones.
 export function SplitPaymentField({state,suggested}:{state:State;suggested?:number}) {
   const {tr,language,money}=useInterface();
-  const methods=paymentMethodList(state);
-  const [rows,setRows]=useState<{method:string;amount:string}[]>(()=>[
-    {method:methods[0]??'',amount:suggested?String(Math.round(suggested/2)):''},
-    {method:methods[1]??'',amount:suggested?String(suggested-Math.round(suggested/2)):''},
-  ]);
-  const total=rows.reduce((a,r)=>a+(Number(r.amount)||0),0);
-  const change=(i:number,key:'method'|'amount',value:string)=>setRows(list=>list.map((r,k)=>k===i?{...r,[key]:value}:r));
+  const methods=paymentMethodList(state).slice(0,6);
+  const [sums,setSums]=useState<Record<string,string>>(()=>suggested?{[methods[0]??'']:String(suggested)}:{});
+  const filled=methods.filter(m=>Number(sums[m])>0);
+  const total=filled.reduce((a,m)=>a+Number(sums[m]),0);
   return <div className="split-payment full">
-    <span className="split-title">{tr('Оплата по частям')}</span>
-    {rows.map((r,i)=><div className="split-row" key={i}>
-      <select name={'part_method_'+i} required value={r.method} onChange={e=>change(i,'method',e.target.value)} aria-label={tr('Тип оплаты')}>
-        <option value="" disabled>{tr('Выберите тип оплаты')}</option>
-        {methods.map(name=><option key={name} value={name}>{paymentMethodLabel(name,language)}</option>)}
-      </select>
-      <input type="text" inputMode="numeric" autoComplete="off" className="moneyinput" pattern="[1-9][0-9 ]*" title={tr('Только цифры, например 30 000 000')} required placeholder={tr('Сумма, сум')} value={groupDigits(r.amount)} onChange={e=>change(i,'amount',e.target.value.replace(/\D/g,''))} aria-label={tr('Сумма, сум')}/><input type="hidden" name={'part_amount_'+i} value={r.amount}/>
-      {rows.length>2&&<button type="button" className="iconbtn" aria-label={tr('Убрать')} onClick={()=>setRows(list=>list.filter((_,k)=>k!==i))}>✕</button>}
-    </div>)}
-    <div className="split-foot">{rows.length<4&&<button type="button" className="textbtn" onClick={()=>setRows(list=>[...list,{method:methods.find(m=>!list.some(r=>r.method===m))??'',amount:''}])}><Plus size={13}/> {tr('Ещё один тип оплаты')}</button>}
-      <strong>{tr('Итого')}: {money(total)} {tr('сум')}</strong></div>
+    <span className="split-title">{tr('Оплата по частям')}: {tr('впишите сумму под каждым типом оплаты')}</span>
+    <div className="split-cols">{methods.map(m=><label key={m}><span>{paymentMethodLabel(m,language)}</span>
+      <input type="text" inputMode="numeric" autoComplete="off" className="moneyinput" pattern="[0-9 ]*" title={tr('Только цифры, например 30 000 000')} placeholder="0"
+        value={groupDigits(sums[m]??'')} onChange={e=>{const v=e.target.value.replace(/\D/g,'').replace(/^0+/,'');setSums(x=>({...x,[m]:v}));}}/></label>)}</div>
+    {filled.slice(0,4).map((m,i)=><span key={m} hidden><input type="hidden" name={'part_method_'+i} value={m}/><input type="hidden" name={'part_amount_'+i} value={sums[m]}/></span>)}
+    <div className="split-foot"><strong>{tr('Итого')}: {money(total)} {tr('сум')}</strong>{filled.length>4&&<span className="debttext">{tr('Не больше четырёх типов в одной оплате')}</span>}</div>
   </div>;
 }

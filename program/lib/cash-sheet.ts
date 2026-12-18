@@ -1,7 +1,7 @@
 // The cash desk's numbers for any period: money in and out (by day and by payment method), and the children's sheet
 // in the shape of the kindergarten's own Excel file — per group: price of a day, days came, the kindergarten fee,
 // days not come, what is to be paid by attendance, what was paid by each payment method, and the debt or the overpayment.
-import {paymentMethodKey, paymentStreams, billingDays, billsByDays, type Row, type State} from './model.ts';
+import {paymentMethodKey, paymentStreams, usesPaymentMethod, billingDays, billsByDays, type Row, type State} from './model.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
@@ -141,4 +141,18 @@ export function childrenSheet(s: State, from: string, to: string, noGroup = 'Б�
 
 export function paidColumns(s: State, groups: SheetGroup[]) {
   return methodColumns(s, groups.flatMap(g => g.rows.flatMap(r => Object.keys(r.paidBy).map(methodKey => ({methodKey})))));
+}
+
+/** One row per operation: the lines of a payment paid in parts (cash + card …) become one row, parts = sum by payment type. */
+export function mergeSplit<T extends Row>(lines: T[]): (T & {parts: Record<string, number>})[] {
+  const out: (T & {parts: Record<string, number>})[] = [], bySplit = new Map<string, T & {parts: Record<string, number>}>();
+  for (const l of lines) {
+    const sum = Number(l.amount) || 0, key = paymentMethodKey(String(l.method || ''));
+    const first = l.split ? bySplit.get(String(l.split)) : undefined;
+    if (first) { (first as Row).amount = (Number(first.amount) || 0) + sum; if (usesPaymentMethod(l.type)) first.parts[key] = (first.parts[key] ?? 0) + sum; continue; }
+    const row = {...l, amount: sum, parts: usesPaymentMethod(l.type) ? {[key]: sum} : {}};
+    if (l.split) bySplit.set(String(l.split), row);
+    out.push(row);
+  }
+  return out;
 }

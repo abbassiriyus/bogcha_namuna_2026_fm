@@ -1121,5 +1121,8 @@
   "Выбрать другого ребёнка": "Boshqa bolani tanlash",
   "Весь долг": "Butun qarz",
   "Начните писать имя ребёнка, родителя или телефон": "Bola, ota-ona ismi yoki telefonini yoza boshlang",
-  "Свой тип оплаты": "O‘z to‘lov turi"
+  "Свой тип оплаты": "O‘z to‘lov turi",
+  "впишите сумму под каждым типом оплаты": "har bir to‘lov turi ostiga summani yozing",
+  "Не больше четырёх типов в одной оплате": "Bitta to‘lovda to‘rttadan ko‘p tur bo‘lmaydi",
+  "Впишите сумму хотя бы под одним типом оплаты": "Kamida bitta to‘lov turi ostiga summa yozing"
 }

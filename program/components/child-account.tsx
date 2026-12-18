@@ -9,6 +9,7 @@ import {Plus, Trash2} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import {isAttendanceEntry, isPresent, paymentMethodKey, paymentMethodLabel, streamColumns, type Row, type State} from '../lib/model';
 import {takerName, takerOf} from './cash';
+import {mergeSplit} from '../lib/cash-sheet';
 
 const PLUS = new Set(['charge', 'refund']), MINUS = new Set(['payment', 'credit']);
 const sign = (l: Row) => PLUS.has(l.type) ? Number(l.amount) || 0 : MINUS.has(l.type) ? -(Number(l.amount) || 0) : 0;
@@ -56,8 +57,8 @@ export function ChildAccount({s, child, today, onPay, onVoid}: {s: State; child:
   const months = useMemo(() => accountMonths(s, child, today), [s, child, today]);
   const label = (k: string) => paymentMethodLabel(k, language) || tr('Тип не указан');
   const methods = streamColumns(months.flatMap(r => Object.keys(r.paidBy)));
-  const lines = s.ledger.filter(l => l.childId === child.id && !l.void).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-  const shown = lines.filter(l => (!kind || l.type === kind) && (!method || l.type === 'payment' && paymentMethodKey(String(l.method || '')) === method));
+  const lines = mergeSplit(s.ledger.filter(l => l.childId === child.id && !l.void).sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const shown = lines.filter(l => (!kind || l.type === kind) && (!method || l.type === 'payment' && Boolean(l.parts[method])));
   const total = months.reduce((t, r) => {
     t.came += r.came; t.sick += r.sick; t.leave += r.leave; t.noWhy += r.noWhy; t.charged += r.charged; t.credit += r.credit; t.paid += r.paid; t.refund += r.refund;
     for (const [k, v] of Object.entries(r.paidBy)) t.paidBy[k] = (t.paidBy[k] ?? 0) + v;
@@ -103,7 +104,7 @@ export function ChildAccount({s, child, today, onPay, onVoid}: {s: State; child:
       <div className="tablewrap"><table className="acct-ops"><thead><tr><th>{tr('Дата')}</th><th>{tr('Операция')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Тип оплаты')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th>{onVoid && <th></th>}</tr></thead>
         <tbody>{shown.map(l => <tr key={l.id}><td>{dmy(l.date)}</td><td>{tr(opName[l.type] ?? l.type)}</td>
           <td className={MINUS.has(l.type) ? 'goodtext' : 'debttext'}>{MINUS.has(l.type) ? '−' : '+'}{money(Number(l.amount) || 0)}</td>
-          <td>{l.type === 'payment' || l.type === 'refund' ? label(paymentMethodKey(String(l.method || ''))) : ''}</td><td>{tr(takerName(s, takerOf(s, l)))}</td><td><small>{l.note}</small></td>
+          <td>{Object.entries(l.parts).map(([k, v], _i, all) => label(k) + (all.length > 1 ? ' ' + money(v) : '')).join(' + ')}</td><td>{tr(takerName(s, takerOf(s, l)))}</td><td><small>{l.note}</small></td>
           {onVoid && <td>{!isAttendanceEntry(l) && !l.monthDiscount && <button type="button" className="iconbtn dangerbtn" title={tr('Удалить операцию')} aria-label={tr('Удалить операцию')} onClick={() => onVoid(l)}><Trash2 size={15}/></button>}</td>}</tr>)}
           {shown.length > 0 && <tr className="totalrow"><td>{tr('Итого')}</td><td>{shown.length} {tr('операций')}</td><td>{shownIn > 0 ? '+' : shownIn < 0 ? '−' : ''}{money(Math.abs(shownIn))}</td>
             <td colSpan={onVoid ? 4 : 3}>{tr('плюс — долг растёт, минус — оплачено или списано')}</td></tr>}</tbody></table>

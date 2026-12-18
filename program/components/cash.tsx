@@ -7,7 +7,7 @@ import {useMemo, useState} from 'react';
 import {Download, FileText, Minus, Plus, Search, Trash2, Wallet} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import {paymentMethodLabel, paymentStreams, type Row, type State} from '../lib/model';
-import {cashFlow, cashLines, childrenSheet, methodColumns, paidColumns, periods, sumRows, type FlowLine, type PeriodName, type SheetGroup, type SheetRow} from '../lib/cash-sheet';
+import {cashFlow, cashLines, childrenSheet, mergeSplit, methodColumns, paidColumns, periods, sumRows, type FlowLine, type PeriodName, type SheetGroup, type SheetRow} from '../lib/cash-sheet';
 import {docHtml, docXlsx, type Doc, type DocBlock, type DocValue} from '../lib/table-doc';
 
 type View = 'ops' | 'days' | 'sheet';
@@ -200,17 +200,18 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
         {grid.size > 0 && <div className="tablewrap cashgrid"><table><thead><tr><th>{tr('Кто принял')}</th>{gridMethods.map(m => <th key={m}>{label(m)}</th>)}<th>{tr('Итого')}</th></tr></thead>
           <tbody>{[...grid].map(([t, row]) => <tr key={t}><td><strong>{tr(takerName(s, t))}</strong></td>{gridMethods.map(m => <td key={m}>{money(row.get(m) ?? 0)}</td>)}<td><strong>{money([...row.values()].reduce((a, b) => a + b, 0))}</strong></td></tr>)}
             <tr className="totalrow"><td>{tr('Итого')}</td>{gridMethods.map(m => <td key={m}>{money(flow.total.inBy[m] ?? 0)}</td>)}<td>{money(flow.total.in)}</td></tr></tbody></table></div>}
-        <div className="tablewrap"><table><thead><tr><th>{tr('Дата')}</th><th>{tr('Ребёнок / назначение')}</th><th>{tr('Сумма, сум')}</th><th>{tr('Тип оплаты')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th>{onVoid && <th></th>}</tr></thead>
-          <tbody>{shown.map(l => { const c = l.childId ? child(l.childId) : undefined; return <tr key={l.id}>
+        <div className="tablewrap"><table><thead><tr><th>{tr('Дата')}</th><th>{tr('Ребёнок / назначение')}</th>{dayMethods.map(m => <th key={m}>{label(m)}</th>)}<th>{tr('Всего')}</th><th>{tr('Кто записал')}</th><th>{tr('Комментарий')}</th>{onVoid && <th></th>}</tr></thead>
+          <tbody>{mergeSplit(shown).map(l => { const c = l.childId ? child(l.childId) : undefined; return <tr key={l.id}>
             <td>{dmy(l.date)}</td>
             <td>{c && onChild ? <button className="textbtn" type="button" onClick={() => onChild(c)}><strong>{c.name}</strong></button> : <strong>{whatOf(l)}</strong>}
               <small>{tr(operationName[l.type] ?? l.type)}</small></td>
-            <td className={l.dir === 'out' ? 'debttext' : 'goodtext'}>{l.dir === 'out' ? '−' : '+'}{money(l.amount)}</td>
-            <td>{label(l.methodKey)}</td><td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td>{onVoid && <td><button type="button" className="iconbtn dangerbtn" title={tr('Удалить операцию')} aria-label={tr('Удалить операцию')} onClick={() => onVoid(l)}><Trash2 size={15}/></button></td>}</tr>; })}
+            {dayMethods.map(m => <td key={m} className={'numeric ' + (l.dir === 'out' ? 'debttext' : 'goodtext')}>{l.parts[m] ? (l.dir === 'out' ? '−' : '+') + money(l.parts[m]) : ''}</td>)}
+            <td className={'numeric ' + (l.dir === 'out' ? 'debttext' : 'goodtext')}><strong>{l.dir === 'out' ? '−' : '+'}{money(l.amount)}</strong></td>
+            <td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td>{onVoid && <td><button type="button" className="iconbtn dangerbtn" title={tr('Удалить операцию')} aria-label={tr('Удалить операцию')} onClick={() => onVoid(l)}><Trash2 size={15}/></button></td>}</tr>; })}
             {shown.length > 0 && <>
-              <tr className="totalrow"><td>{tr('Приход')}</td><td>{inLines.length} {tr('оплат')}</td><td className="goodtext">+{money(flow.total.in)}</td><td colSpan={onVoid ? 4 : 3}>{dayMethods.filter(m => flow.total.inBy[m]).map(m => label(m) + ' ' + money(flow.total.inBy[m])).join(' · ')}</td></tr>
-              <tr className="totalrow"><td>{tr('Расход')}</td><td>{shown.length - inLines.length} {tr('операций')}</td><td className="debttext">−{money(flow.total.out)}</td><td colSpan={onVoid ? 4 : 3}>{dayMethods.filter(m => flow.total.outBy[m]).map(m => label(m) + ' ' + money(flow.total.outBy[m])).join(' · ')}</td></tr>
-              <tr className="totalrow"><td>{tr('Итого')}</td><td>{shown.length}</td><td>{money(flow.total.in - flow.total.out)}</td><td colSpan={onVoid ? 4 : 3}>{tr('приход минус расход')}</td></tr>
+              <tr className="totalrow"><td>{tr('Приход')}</td><td>{mergeSplit(inLines).length} {tr('оплат')}</td>{dayMethods.map(m => <td key={m} className="numeric">{money(flow.total.inBy[m] ?? 0)}</td>)}<td className="numeric">+{money(flow.total.in)}</td><td colSpan={onVoid ? 3 : 2}></td></tr>
+              <tr className="totalrow"><td>{tr('Расход')}</td><td>{shown.length - inLines.length} {tr('операций')}</td>{dayMethods.map(m => <td key={m} className="numeric">{money(flow.total.outBy[m] ?? 0)}</td>)}<td className="numeric">−{money(flow.total.out)}</td><td colSpan={onVoid ? 3 : 2}></td></tr>
+              <tr className="totalrow"><td>{tr('Итого')}</td><td>{tr('приход минус расход')}</td>{dayMethods.map(m => <td key={m} className="numeric">{money((flow.total.inBy[m] ?? 0) - (flow.total.outBy[m] ?? 0))}</td>)}<td className="numeric">{money(flow.total.in - flow.total.out)}</td><td colSpan={onVoid ? 3 : 2}></td></tr>
             </>}</tbody></table>
           {!shown.length && <p className="empty muted"><Wallet size={16}/> {tr('За выбранный период операций нет')}</p>}</div>
       </>}

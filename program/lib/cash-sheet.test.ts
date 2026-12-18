@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import zlib from 'node:zlib';
 import {empty, expenseCategoryList, reduce, type Row, type State} from './model.ts';
-import {cashFlow, cashLines, childrenSheet, periods} from './cash-sheet.ts';
+import {cashFlow, cashLines, childrenSheet, periods, mergeSplit} from './cash-sheet.ts';
 import {docSheets, headGrid} from './table-doc.ts';
 import {sheetNames, xlsx} from './xlsx.ts';
 
@@ -129,4 +129,15 @@ test('the Excel file: sheets per group, two-level headings merged, numbers as nu
   assert.match(one, /<mergeCell ref="B4:C4"\/>/);
   assert.match(files.get('xl/worksheets/sheet2.xml')!, /Karamelki 1 &amp; &lt;2&gt;/);
   assert.deepEqual(sheetNames(['A/B', 'a/b', 'x'.repeat(40)]), ['A B', 'a b (2)', 'x'.repeat(31)]);
+});
+
+test('a payment paid in parts is one row with the sum per payment type', () => {
+  let s = nursery();
+  s = run(s, 'ledger', {type: 'payment', childId: 'a', amount: 1500000, date: '2026-11-05', method: 'Наличные', category: 'Обучение', note: '',
+    parts: [{method: 'Наличные', amount: 1000000}, {method: 'Карта', amount: 500000}]});
+  s = run(s, 'ledger', {type: 'payment', childId: 'a', amount: 200000, date: '2026-11-06', method: 'Перевод', category: 'Обучение', note: ''});
+  const rows = mergeSplit(s.ledger.filter(l => l.type === 'payment'));
+  assert.equal(rows.length, 2);
+  assert.deepEqual([rows[0].amount, rows[0].parts], [1500000, {'Наличные': 1000000, 'Карта': 500000}]);
+  assert.deepEqual(rows[1].parts, {'Перевод': 200000});
 });

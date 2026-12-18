@@ -265,3 +265,6 @@ tr.voided td.numeric{text-decoration:line-through}
 .methodbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
 .methodbtns button{height:46px;border:2px solid #e3e8f2;border-radius:12px;background:#fff;font-weight:700;font-size:14px;cursor:pointer}
 .methodbtns button.on{border-color:#131f58;background:#131f58;color:#fff}
+.split-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.split-cols label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.split-cols input{height:42px;font-size:15px}
