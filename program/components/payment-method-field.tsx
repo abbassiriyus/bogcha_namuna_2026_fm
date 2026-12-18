@@ -6,23 +6,26 @@ import { Plus } from 'lucide-react';
 import { useInterface } from '../lib/language';
 import { paymentMethodLabel, paymentMethodList, type State } from '../lib/model';
 
+// The payment type as big buttons — cash, bank transfer, card (and any own type), cash chosen at the start (the user, 18.12:
+// «to'lov kiritish oddiyroq bo'lishi kerak»); «Свой тип» writes a new one.
 export function PaymentMethodField({state}:{state:State}) {
   const {tr,language}=useInterface();
   const id=useId();
+  const methods=paymentMethodList(state);
   const [custom,setCustom]=useState(false);
-  const [chosen,setChosen]=useState('');
+  const [chosen,setChosen]=useState(methods[0]??'');
   const [written,setWritten]=useState('');
-  return <div className="payment-method-field">
+  return <div className="payment-method-field full">
     <label htmlFor={id}>{tr('Тип оплаты')}<span className="required"> *</span></label>
     {custom
       ? <input id={id} autoFocus name="method" required maxLength={60} value={written}
           placeholder={tr('Название типа оплаты')} onChange={e=>setWritten(e.target.value)}/>
-      : <select id={id} name="method" required value={chosen} onChange={e=>setChosen(e.target.value)}>
-          <option value="" disabled>{tr('Выберите тип оплаты')}</option>
-          {paymentMethodList(state).map(name=><option key={name} value={name}>{paymentMethodLabel(name,language)}</option>)}
-        </select>}
+      : <><input type="hidden" name="method" value={chosen}/>
+        <div className="methodbtns" role="radiogroup" aria-label={tr('Тип оплаты')}>
+          {methods.map(name=><button key={name} id={name===methods[0]?id:undefined} type="button" role="radio" aria-checked={chosen===name} className={chosen===name?'on':''} onClick={()=>setChosen(name)}>{paymentMethodLabel(name,language)}</button>)}
+        </div></>}
     <button className="textbtn payment-method-switch" type="button" onClick={()=>setCustom(!custom)}>
-      {!custom&&<Plus size={13}/>} {tr(custom?'Выбрать из списка':'Добавить свой тип')}
+      {!custom&&<Plus size={13}/>} {tr(custom?'Выбрать из списка':'Свой тип оплаты')}
     </button>
   </div>;
 }

@@ -1116,5 +1116,10 @@
   "Причина удаления": "O‘chirish sababi",
   "Удалено": "O‘chirilgan",
   "Скрыть удалённые": "O‘chirilganlarni yashirish",
-  "Показать удалённые": "O‘chirilganlarni ko‘rsatish"
+  "Показать удалённые": "O‘chirilganlarni ko‘rsatish",
+  "Удалить операцию?": "Amal o‘chirilsinmi?",
+  "Выбрать другого ребёнка": "Boshqa bolani tanlash",
+  "Весь долг": "Butun qarz",
+  "Начните писать имя ребёнка, родителя или телефон": "Bola, ota-ona ismi yoki telefonini yoza boshlang",
+  "Свой тип оплаты": "O‘z to‘lov turi"
 }

@@ -247,3 +247,21 @@ tr.voided td{opacity:.6}
 tr.voided td.numeric{text-decoration:line-through}
 .voidnote{color:#b42318!important}
 .voidtoggle{margin:10px 16px}
+
+/* ---- 18. Simple payment entry: one search for the child, big payment-type buttons ---- */
+.childpicker .search{width:100%}
+.childpicker .search input{width:100%;font-size:15px;height:42px}
+.childresults{display:grid;gap:6px;margin-top:8px;max-height:300px;overflow:auto}
+.childresults button{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;text-align:left;padding:9px 12px;border:1px solid #e3e8f2;border-radius:10px;background:#fff;cursor:pointer;height:auto}
+.childresults button:hover{border-color:#131f58;background:#f5f7fc}
+.childresults button small{grid-column:1;color:#7a849c}
+.childresults button span{grid-column:2;grid-row:1/3;align-self:center;font-weight:700;font-size:13px}
+.childchosen{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:10px;padding:10px 12px;border:2px solid #131f58;border-radius:12px;background:#f5f7fc}
+.childchosen>div:first-child small{display:block;color:#7a849c}
+.childchosen>span{font-weight:700}
+.childfill{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.childrequired{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.childpicker{position:relative}
+.methodbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.methodbtns button{height:46px;border:2px solid #e3e8f2;border-radius:12px;background:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.methodbtns button.on{border-color:#131f58;background:#131f58;color:#fff}
