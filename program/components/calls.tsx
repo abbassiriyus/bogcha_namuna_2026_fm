@@ -141,7 +141,7 @@ function Settings({s,say}:{s:State;say:(t:string)=>void}){
  async function save(){
   if(!v)return;setBusy(true);setErr('');
   try{
-   const ext:Row={};for(const line of String(v.ext).split(/[\n,;]+/)){const m=/^\s*(\d{2,6})\s*=\s*(\S.*?)\s*$/.exec(line);if(m)ext[m[1]]=m[2];}
+   const ext:Row={};for(const line of String(v.ext).split(/[\n,;]+/)){const m=/^\s*(\d{2,6}|m\d{1,9})\s*=\s*(\S.*?)\s*$/.exec(line.replace(/^\s*[мМM]/,'m'));if(m)ext[m[1]]=m[2];}
    await post('settings',{pbx:{kind:v.kind,domain:v.domain,key:v.key,login:v.login,password:v.password,only:String(v.only).split(/[ ,;]+/).filter(Boolean),on:v.on},enabled:v.enabled,actions:v.actions,minSec:Number(v.minSec),lang:v.lang,gradeModel:v.gradeModel,owner:v.owner,ext,phone:{on:v.phoneOn,domain:v.phoneDomain,key:v.phoneKey},geminiKey:v.geminiKey,claudeKey:v.claudeKey});
    say('Сохранено');reload();
   }catch(e){setErr((e as Error).message)}finally{setBusy(false)}
@@ -161,7 +161,7 @@ function Settings({s,say}:{s:State;say:(t:string)=>void}){
  return <div className="call-settings">
   <article className="call-panel"><h3>{tr('Состояние')}</h3><dl className="call-facts">
    <div><dt>{tr('Телефонная станция')}</dt><dd>{ok(data.pbx.kind!=='none'&&(data.pbx.keySet||data.pbx.passSet),'подключена','не подключена')}{data.pbx.kind!=='none'&&!data.pbx.on&&<small className="bad"> {tr('приём звонков выключен')}</small>}{!!data.pbx.only.length&&<small> {tr('внутренние номера')}: {data.pbx.only.join(', ')}</small>}{st.syncError&&<small className="bad"> {st.syncError}</small>}</dd></div>
-   <div><dt>Gemini ({tr('слушает запись')})</dt><dd>{ok(data.keys.gemini,'ключ подключён','ключа нет')}</dd></div>
+   {data.recs?.n>0&&<div><dt>{tr('Записи на нашем сервере')}</dt><dd>{data.recs.kept} / {data.recs.n}</dd></div>}<div><dt>Gemini ({tr('слушает запись')})</dt><dd>{ok(data.keys.gemini,'ключ подключён','ключа нет')}</dd></div>
    <div><dt>Claude ({tr('оценивает разговор')})</dt><dd>{ok(data.keys.claude,'ключ подключён','ключа нет')}</dd></div>
    <div><dt>{tr('Ждут разбора')}</dt><dd>{st.queue}{st.errors?' · '+tr('с ошибкой')+' '+st.errors:''}{st.paused&&<small className="bad"> {tr('пауза')}: {tr(st.paused)}</small>}</dd></div>
    <div><dt>{tr('Расход на AI (оценка)')}</dt><dd>{tr('сегодня')} ≈ ${st.today.cost.toFixed(2)} · {tr('за месяц')} ≈ ${st.month.cost.toFixed(2)} ({st.month.n} {tr('разборов')})</dd></div></dl></article>
@@ -171,10 +171,14 @@ function Settings({s,say}:{s:State;say:(t:string)=>void}){
    <label className="crm-field full"><span>{tr('Пароль')}{data.pbx.passSet&&' — '+tr('сохранён; введите только чтобы заменить')}</span><input type="password" autoComplete="new-password" value={v.password} onChange={e=>set('password',e.target.value)}/></label></>}
    {v.kind==='onlinepbx'&&<><label className="crm-field"><span>{tr('Домен АТС')}</span><input value={v.domain} placeholder="pbx12345.onpbx.ru" onChange={e=>set('domain',e.target.value)}/></label>
    <label className="crm-field full"><span>{tr('Ключ API')}{data.pbx.keySet&&' — '+tr('сохранён; введите только чтобы заменить')}</span><input type="password" autoComplete="off" value={v.key} onChange={e=>set('key',e.target.value)}/></label></>}
-   {v.kind!=='none'&&<><label className="crm-field full"><span>{tr('Только эти внутренние номера — если станция общая с другой организацией (пусто = все звонки)')}</span><input value={v.only} placeholder="110, 111" onChange={e=>set('only',e.target.value)}/></label>
+   {v.kind==='moizvonki'&&<><label className="crm-field"><span>{tr('Адрес кабинета')}</span><input value={v.domain} placeholder="namuna.moizvonki.ru" onChange={e=>set('domain',e.target.value)}/></label>
+   <label className="crm-field"><span>{tr('E-mail администратора')}</span><input type="email" autoComplete="off" value={v.login} onChange={e=>set('login',e.target.value)}/></label>
+   <label className="crm-field full"><span>{tr('Ключ API (Настройки → Интеграция)')}{data.pbx.keySet&&' — '+tr('сохранён; введите только чтобы заменить')}</span><input type="password" autoComplete="off" value={v.key} onChange={e=>set('key',e.target.value)}/></label>
+   <p className="call-muted full">{tr('На смартфон сотрудника ставится приложение «Мои звонки» и входит под его логином. Звонки и записи приходят сюда раз в 30 секунд, записи хранятся на нашем сервере. «Позвонить» в программе набирает номер на смартфоне сотрудника.')}</p></>}
+   {v.kind!=='none'&&<>{v.kind!=='moizvonki'&&<label className="crm-field full"><span>{tr('Только эти внутренние номера — если станция общая с другой организацией (пусто = все звонки)')}</span><input value={v.only} placeholder="110, 111" onChange={e=>set('only',e.target.value)}/></label>}
    <label className="crm-check full"><input type="checkbox" checked={v.on} onChange={e=>set('on',e.target.checked)}/>{tr('Забирать звонки со станции')}</label></>}
-   <label className="crm-field full"><span>{tr('Внутренние номера сотрудников: по одному в строке, «номер=сотрудник»')}</span><textarea rows={3} value={v.ext} placeholder={'101='+(people[1]?.id??people[0]?.id??'')} onChange={e=>set('ext',e.target.value)}/><small className="call-muted">{people.map(p=>tr(p.name)+' = '+p.id).join(' · ')}</small></label>
-   <label className="crm-field full"><span>{tr('Кому назначать новые заявки из звонков, если номер сотрудника не указан')}</span><select value={v.owner} onChange={e=>set('owner',e.target.value)}>{people.map(p=><option key={p.id} value={p.id}>{tr(p.name)}</option>)}</select></label></div>{saveRow}</article>
+   <label className="crm-field full"><span>{tr('Внутренние номера сотрудников: по одному в строке, «номер=сотрудник»')}</span><textarea rows={3} value={v.ext} placeholder={'101='+(people[1]?.id??people[0]?.id??'')} onChange={e=>set('ext',e.target.value)}/><small className="call-muted">{people.map(p=>tr(p.name)+' = '+p.id).join(' · ')}</small>{!!data.mzUsers?.length&&<small className="call-muted">{tr('Пользователи «Мои звонки»')}: {data.mzUsers.map((u:Row)=>u.code+' — '+u.name+' ('+u.email+')').join(' · ')}. {tr('Пример')}: {data.mzUsers[0].code}={people[0]?.id??''}</small>}</label>
+   <label className="crm-field full"><span>{tr('Кому назначать новые заявки из звонков, если номер сотрудника не указан')}</span><select value={v.owner} onChange={e=>set('owner',e.target.value)}>{people.map(p=><option key={p.id} value={p.id}>{tr(p.name)}</option>)}</select></label></div>{err&&<p className="crm-error" role="alert">{tr(err)}</p>}{saveRow}</article>
   <article className="call-panel"><h3>{tr('Веб-телефон')}</h3><p className="call-muted">{tr('Сотрудник говорит с родителями прямо из программы: маленькое окно телефона показывает, что он на линии. У каждого свой внутренний номер из списка «номер=сотрудник».')}</p><div className="crm-form-grid">
    <label className="crm-check full"><input type="checkbox" checked={!!v.phoneOn} onChange={e=>set('phoneOn',e.target.checked)}/>{tr('Включить веб-телефон')}</label>
    {v.kind!=='onlinepbx'&&<><label className="crm-field"><span>{tr('Домен onlinePBX')}</span><input value={v.phoneDomain} placeholder="pbx12345.onpbx.ru" onChange={e=>set('phoneDomain',e.target.value)}/></label>

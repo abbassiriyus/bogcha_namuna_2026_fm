@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { openStore, localStamp, dayStart, phoneOf } from './store.mjs';
 import { advise, speak, namesIn, codesIn, ADVISE_MODEL, SPEAK_MODEL } from './advisor.mjs';
-import { pbxOf, onlinePbx, clicalls, ours, PBX_KINDS } from './pbx.mjs';
+import { pbxOf, onlinePbx, clicalls, moizvonki, mzHost, ours, PBX_KINDS } from './pbx.mjs';
 import { gemHear, gemCheck, claudeJson, claudeCheck, graderSystem, parseReview, tokensCost, waitable, MIME, GRADE_MODELS, CRITERIA, TYPES, RESULTS, OBJECTIONS, SOURCES, TOPICS } from './ai.mjs';
 import { callStats } from './stats.mjs';
 
@@ -53,8 +53,26 @@ const state = { syncAt: 0, syncTried: 0, syncError: '', pausedUntil: 0, pauseWhy
 let station = { of: '', pbx: null }; // one signed-in station object while its settings stay the same
 function addCall(c, minSec) {
   const ai = c.status === 'answered' && c.talk >= minSec ? 'wait' : '';
-  return db.prepare('INSERT OR IGNORE INTO calls (id,src,dir,started,stamp,phone,ext,who,wait,talk,status,rec,ai) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(c.id, c.src, c.dir, c.started, localStamp(c.started), c.phone, c.ext ?? '', c.who ?? '', c.wait ?? 0, c.talk ?? 0, c.status, c.rec ?? '', ai).changes > 0;
+  const added = db.prepare('INSERT OR IGNORE INTO calls (id,src,dir,started,stamp,phone,ext,who,wait,talk,status,rec,ai,rec_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(c.id, c.src, c.dir, c.started, localStamp(c.started), c.phone, c.ext ?? '', c.who ?? '', c.wait ?? 0, c.talk ?? 0, c.status, c.rec ?? '', ai, c.recUrl ?? '').changes > 0;
+  // a telephone may upload the recording after the call itself
+  if (!added && c.recUrl) db.prepare("UPDATE calls SET rec_url=? WHERE id=? AND rec_url=''").run(c.recUrl, c.id);
+  return added;
+}
+let mzUsers = []; // the users of the «Мои звонки» account, for the settings page and the dialling
+/** Recordings the station gave a link to are kept here at once (the station keeps them a short time only). */
+async function fetchRecordings() {
+  const pbx = station.pbx;
+  if (!pbx) return;
+  for (const c of db.prepare("SELECT * FROM calls WHERE rec='' AND rec_url<>'' AND rec_try<20 ORDER BY rec_try, started DESC LIMIT 6").all()) {
+    try {
+      const audio = await pbx.recording(c);
+      if (!audio || audio.length < 500) throw new Error('пустая запись');
+      const ext = audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : audio.subarray(4, 8).toString('latin1') === 'ftyp' ? 'm4a' : audio.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
+      const file = store.recFile(c.id, c.started, ext); fs.writeFileSync(file, audio);
+      db.prepare('UPDATE calls SET rec=? WHERE id=?').run(file, c.id);
+    } catch (e) { db.prepare('UPDATE calls SET rec_try=rec_try+1 WHERE id=?').run(c.id); if (c.rec_try >= 19) log('recording not taken', c.id, String(e.message).slice(0, 120)); }
+  }
 }
 async function sync() {
   const s = store.settings(), sig = JSON.stringify(s.pbx);
@@ -74,6 +92,7 @@ async function sync() {
       store.kv('cursor', to - 60);
     }
     state.syncAt = Date.now(); state.syncError = '';
+    if (pbx.users) mzUsers = await pbx.users().catch(() => mzUsers);
   } catch (e) { state.syncError = String(e.message).slice(0, 200); }
 }
 async function link() {
@@ -135,7 +154,7 @@ async function tick() {
   if (state.busy) return;
   state.busy = true;
   try {
-    for (const [name, step] of [['sync', sync], ['link', link], ['analyse', analyse], ['link', link], ['reviews', pushReviews]]) {
+    for (const [name, step] of [['sync', sync], ['link', link], ['recordings', () => !state.syncError && fetchRecordings()], ['analyse', analyse], ['link', link], ['reviews', pushReviews]]) {
       try { await step(); } catch (e) { log(name, 'failed:', String(e.message).slice(0, 200)); }
     }
   } finally { state.busy = false; }
@@ -207,7 +226,9 @@ function publicSettings() {
   const sum = (from) => db.prepare('SELECT coalesce(sum(n),0) AS n, coalesce(sum(cost),0) AS cost FROM spend WHERE day>=? AND model LIKE ?').get(from, 'claude-%');
   const all = (from) => db.prepare('SELECT coalesce(sum(cost),0) AS cost FROM spend WHERE day>=?').get(from).cost;
   return {
-    pbx: { kind: s.pbx.kind, domain: s.pbx.domain, keySet: !!s.pbx.key, login: s.pbx.login, passSet: !!s.pbx.password, only: s.pbx.only, on: s.pbx.on !== false }, enabled: s.enabled, actions: s.actions, minSec: s.minSec, maxPerDay: s.maxPerDay, fromDate: s.fromDate,
+    pbx: { kind: s.pbx.kind, domain: s.pbx.domain, keySet: !!s.pbx.key, login: s.pbx.login, passSet: !!s.pbx.password, only: s.pbx.only, on: s.pbx.on !== false },
+    mzUsers: s.pbx.kind === 'moizvonki' ? mzUsers.map(({ code, name, email, active }) => ({ code, name, email, active })) : [],
+    recs: db.prepare("SELECT count(*) AS n, coalesce(sum(rec<>''),0) AS kept FROM calls WHERE status='answered' AND (rec<>'' OR rec_url<>'')").get(), enabled: s.enabled, actions: s.actions, minSec: s.minSec, maxPerDay: s.maxPerDay, fromDate: s.fromDate,
     phone: { on: !!s.phone?.on, domain: s.phone?.domain ?? '', keySet: !!s.phone?.key }, hearModel: s.hearModel, gradeModel: s.gradeModel, lang: s.lang, ext: s.ext, owner: s.owner, keys: { gemini: !!k.gemini, claude: !!k.claude },
     kinds: PBX_KINDS, gradeModels: GRADE_MODELS,
     status: { syncAt: state.syncAt, syncError: state.syncError, paused: Date.now() < state.pausedUntil ? state.pauseWhy : '',
@@ -233,10 +254,23 @@ async function saveSettings(b) {
       if (bad) err(bad);
       if (!s.fromDate) s.fromDate = today();
     }
+    let mz = null;
+    if (kind === 'moizvonki') {
+      const host = mzHost(b.pbx.domain), email = String(b.pbx.login ?? '').trim().toLowerCase().slice(0, 120), k = String(b.pbx.key ?? '').trim() || (host === s.pbx.domain && s.pbx.kind === 'moizvonki' ? s.pbx.key : '');
+      if (!host) err('Укажите адрес кабинета «Мои звонки», например namuna.moizvonki.ru');
+      if (!/^\S+@\S+\.\S+$/.test(email) || !k) err('Укажите e-mail администратора «Мои звонки» и ключ API (Настройки → Интеграция)');
+      const st = moizvonki({ domain: host, login: email, key: k }), bad = await st.check();
+      if (bad) err(bad);
+      mzUsers = await st.users().catch(() => []);
+      mz = { domain: host, login: email, key: k };
+      if (!s.fromDate) s.fromDate = today();
+    }
     const only = Array.isArray(b.pbx.only) ? [...new Set(b.pbx.only.map(String).filter((x) => /^\d{2,6}$/.test(x)))].slice(0, 50) : s.pbx.only ?? [];
-    if (kind !== s.pbx.kind || domain !== s.pbx.domain || login !== s.pbx.login) store.kv('cursor', '');
+    const next = mz ? { domain: mz.domain, login: mz.login } : { domain: kind === 'clicalls' ? '' : domain, login: kind === 'clicalls' ? login : '' };
+    if (kind !== s.pbx.kind || next.domain !== s.pbx.domain || next.login !== s.pbx.login) store.kv('cursor', '');
     const on = typeof b.pbx.on === 'boolean' ? b.pbx.on : s.pbx.on !== false;
-    s.pbx = kind === 'none' ? { kind, domain: '', key: '', login: '', password: '', only: [], on: true } : kind === 'clicalls' ? { kind, domain: '', key: '', login, password, only, on } : { kind, domain, key, login: '', password: '', only, on };
+    s.pbx = kind === 'none' ? { kind, domain: '', key: '', login: '', password: '', only: [], on: true } : kind === 'clicalls' ? { kind, domain: '', key: '', login, password, only, on }
+      : mz ? { kind, ...mz, password: '', only: [], on } : { kind, domain, key, login: '', password: '', only, on };
     state.syncTried = 0;
   }
   if (b.phone && typeof b.phone === 'object') {
@@ -260,7 +294,8 @@ async function saveSettings(b) {
   if (b.owner !== undefined) s.owner = String(b.owner).slice(0, 100) || '@owner';
   if (b.ext !== undefined) {
     if (!b.ext || typeof b.ext !== 'object' || Object.keys(b.ext).length > 50) err('Проверьте внутренние номера');
-    s.ext = Object.fromEntries(Object.entries(b.ext).filter(([k, v]) => /^\d{2,6}$/.test(k) && typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 100)]));
+    // «m2» — a user of the «Мои звонки» account
+    s.ext = Object.fromEntries(Object.entries(b.ext).filter(([k, v]) => /^(\d{2,6}|m\d{1,9})$/.test(k) && typeof v === 'string' && v).map(([k, v]) => [k, v.slice(0, 100)]));
   }
   const keys = {};
   if (typeof b.geminiKey === 'string' && b.geminiKey.trim()) { const k = b.geminiKey.trim(), c = await gemCheck(k); if (!c.ok) err(c.error); keys.gemini = k; }
@@ -294,6 +329,23 @@ http.createServer(async (req, res) => {
         if (st) online.set(login, { name: a.name || login, ext: extOf(store.settings().ext, login, a.name, a.staffId, a.admin ? store.settings().owner : ''), state: st, at: Date.now() }); else online.delete(login);
         return send(res, 200, { online: whoOnline() });
       }
+    }
+    // «Позвонить» through «Мои звонки»: the employee's own smartphone dials the number (his «m<id>» in «номер=сотрудник»)
+    if (p === 'dial') {
+      if (!a.admin && !a.sales) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+      const s = store.settings(), login = String(req.headers['oai-authenticated-user-email'] || '').split('@')[0].toLowerCase();
+      if (s.pbx.kind !== 'moizvonki' || s.pbx.on === false) return send(res, 200, { off: '«Мои звонки» не подключены' });
+      const sig = JSON.stringify(s.pbx);
+      if (station.of !== sig) station = { of: sig, pbx: pbxOf(s) };
+      if (!mzUsers.length && station.pbx?.users) mzUsers = await station.pbx.users().catch(() => []);
+      const ext = extOf(s.ext, login, a.name, a.staffId, a.admin ? s.owner : ''), user = mzUsers.find((u) => u.code === ext);
+      if (!user) return send(res, 200, { off: 'Ваш телефон не привязан: «Аудио-аналитика» → «Настройки» → «m<номер>=сотрудник»' });
+      if (get) return send(res, 200, { on: true, name: user.name });
+      const to = phoneOf(JSON.parse((await readBody(req, 2000)).toString('utf8') || '{}').to);
+      if (!to) return send(res, 400, { error: 'Проверьте номер телефона' });
+      try { await station.pbx.dial(user.email, to); } catch (e) { return send(res, 502, { error: e.message }); }
+      log('dial', user.code, to.slice(0, 6) + '…');
+      return send(res, 200, { ok: true });
     }
     // a seller without the analytics right sees the calls of his own leads only
     const full = a.admin || a.calls, mine = full ? null : a.leads ?? [];

@@ -37,6 +37,10 @@ export function openStore(dir) {
     CREATE INDEX IF NOT EXISTS calls_lead ON calls (lead);
     CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS spend (day TEXT NOT NULL, model TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, tin INTEGER NOT NULL DEFAULT 0, tout INTEGER NOT NULL DEFAULT 0, cost REAL NOT NULL DEFAULT 0, PRIMARY KEY (day, model));`);
+  // 22.12: the station's link to a recording (taken into rec/ at once: «Мои звонки» keeps it one month) and the tries to take it
+  const cols = new Set(db.prepare('PRAGMA table_info(calls)').all().map((c) => c.name));
+  if (!cols.has('rec_url')) db.exec("ALTER TABLE calls ADD COLUMN rec_url TEXT NOT NULL DEFAULT ''");
+  if (!cols.has('rec_try')) db.exec('ALTER TABLE calls ADD COLUMN rec_try INTEGER NOT NULL DEFAULT 0');
   const json = (name, dflt) => { try { return JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')); } catch { return dflt; } };
   const save = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f + '.tmp', JSON.stringify(value, null, 1)); fs.renameSync(f + '.tmp', f); };
   return {

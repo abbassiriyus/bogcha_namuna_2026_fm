@@ -130,14 +130,85 @@ export function clicalls({ login, password, domain }) {
   };
 }
 
+// ───── «Мои звонки» (moizvonki.ru): the staff's own smartphones ─────
+// Its Android application records every call of the telephone and uploads it to the account; one account key reads every
+// user's calls (supervised) and, given a user's e-mail, starts a call on that user's telephone (calls.make_call).
+// A user of the account is «m<id>» in «номер=сотрудник». The account keeps a recording one month only: the service
+// downloads it at once (server.mjs fetchRecordings). API: https://www.moizvonki.ru/guide/api/
+export const mzHost = (d) => { const h = String(d ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, ''); return /^[a-z0-9-]{2,60}$/.test(h) ? h + '.moizvonki.ru' : /^[a-z0-9-]{2,60}\.moizvonki\.ru$/.test(h) ? h : ''; };
+const tail9 = (n) => String(n ?? '').replace(/\D/g, '').slice(-9);
+/** A recording link of the account itself, never another address. */
+// NAMUNA_MZ_API: the test stand's stand-in for the account (an http address on this computer), never set on live
+const MZ_TEST = process.env.NAMUNA_MZ_API || '';
+export function mzRecUrl(u) { try { const x = new URL(String(u)); return (x.protocol === 'https:' && /(^|\.)moizvonki\.ru$/.test(x.hostname)) || (MZ_TEST && x.origin === new URL(MZ_TEST).origin) ? x.href : ''; } catch { return ''; } }
+/** A call of calls.list -> our call; null for a broken record and for a call between the kindergarten's own telephones. */
+export function mapMoizvonki(c, own = new Set()) {
+  if (!c?.db_call_id || !c.start_time) return null;
+  if (own.has(tail9(c.client_number))) return null;
+  const dir = Number(c.direction) === 1 ? 'out' : 'in', start = Number(c.start_time), end = Number(c.end_time) || 0, answer = Number(c.answer_time) || 0;
+  const talk = Number(c.answered) ? Math.max(0, Number(c.duration) || 0) : 0;
+  return {
+    id: 'mz:' + c.db_call_id, src: 'pbx', dir, started: start, phone: phoneOf(c.client_number), ext: c.user_id ? 'm' + c.user_id : '',
+    // an older application gives no answer time: the ringing is the call's length without the talk
+    wait: talk > 0 ? (answer > start ? answer - start : Math.max(0, end - start - talk)) : Math.max(0, end - start),
+    talk, status: talk > 0 ? 'answered' : dir === 'in' ? 'missed' : 'noanswer', recUrl: talk > 0 ? mzRecUrl(c.recording) : '',
+  };
+}
+export function moizvonki({ domain, login, key }) {
+  const host = mzHost(domain);
+  let users = [], usersAt = 0, deepAt = 0;
+  async function call(action, params = {}, as = login) {
+    const r = await fetch(MZ_TEST || `https://${host}/api/v1`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_name: as, api_key: key, action, ...params }), signal: AbortSignal.timeout(30_000) });
+    const t = await r.text();
+    if (r.status === 401 || r.status === 403) throw new Error('«Мои звонки» не приняли e-mail администратора или ключ API');
+    if (!r.ok) throw new Error(`«Мои звонки» ${action}: HTTP ${r.status} ${t.slice(0, 120)}`);
+    try { return JSON.parse(t); } catch { throw new Error(`«Мои звонки» ${action}: непонятный ответ`); }
+  }
+  async function list() {
+    if (Date.now() - usersAt < 600_000 && users.length) return users;
+    const j = await call('company.list_employee');
+    if (!Array.isArray(j.results)) throw new Error('«Мои звонки» не приняли e-mail администратора или ключ API');
+    users = j.results.map((u) => ({ code: 'm' + u.id, id: Number(u.id), name: String(u.display_name ?? ''), email: String(u.email ?? ''), active: u.active !== false })); usersAt = Date.now();
+    return users;
+  }
+  return {
+    every: 30, lag: 2 * 86400, // a telephone without the internet uploads its calls later (8 days seen): every half hour 10 days are read again
+    users: list,
+    async check() { try { if (!host || !login || !key) return 'Укажите адрес кабинета, e-mail администратора и ключ API'; usersAt = 0; await list(); return null; } catch (e) { return e.message; } },
+    async history(from, to) {
+      if (Date.now() - deepAt > 1800_000) { from = Math.min(from, to - 10 * 86400); deepAt = Date.now(); }
+      const rows = [];
+      for (let offset = 0, page = 0; page < 300; page++) {
+        const j = await call('calls.list', { from_date: from, to_date: to, from_offset: offset, max_results: 100, supervised: 1 });
+        if (!Array.isArray(j.results)) throw new Error('«Мои звонки»: список звонков не получен');
+        rows.push(...j.results);
+        if (!j.results.length || !(Number(j.results_remains) > 0)) break;
+        offset = Number(j.results_next_offset) || offset + j.results.length;
+      }
+      // the SIM cards of the kindergarten's telephones: a call from one to another is not a parent's
+      const own = new Set(rows.map((c) => tail9(c.src_number)).filter((x) => x.length === 9));
+      return rows.map((c) => mapMoizvonki(c, own)).filter(Boolean);
+    },
+    async recording(c) {
+      const url = mzRecUrl(c.rec_url ?? c.recUrl);
+      if (!url) return null;
+      const r = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+      return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+    },
+    /** The telephone of the employee with this account e-mail dials the number. */
+    async dial(email, to) { await call('calls.make_call', { to: String(to) }, email); },
+  };
+}
+
 export const CLICALLS_HOST = 'clicalls.clinics.uz';
-export const PBX_KINDS = { none: 'Не подключена', onlinepbx: 'onlinePBX', clicalls: 'Clicalls (clinics.uz)' };
+export const PBX_KINDS = { none: 'Не подключена', onlinepbx: 'onlinePBX', clicalls: 'Clicalls (clinics.uz)', moizvonki: '«Мои звонки» (смартфоны сотрудников)' };
 /** The connected station, or null: not connected, or taking calls is switched off. */
 export function pbxOf(s, evenOff = false) {
   const p = s.pbx ?? {};
   if (p.on === false && !evenOff) return null;
   if (p.kind === 'onlinepbx' && p.domain && p.key) return onlinePbx(p);
   if (p.kind === 'clicalls' && p.login && p.password) return clicalls(p);
+  if (p.kind === 'moizvonki' && p.domain && p.login && p.key) return moizvonki(p);
   return null;
 }
 /** A station shared with another organisation: only the calls of the kindergarten's own extensions are taken. */

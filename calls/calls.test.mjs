@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { phoneOf, localStamp, dayStart } from './store.mjs';
-import { mapOnlinePbx, mapClicalls, ours, pbxOf } from './pbx.mjs';
+import { mapOnlinePbx, mapClicalls, mapMoizvonki, mzHost, mzRecUrl, ours, pbxOf } from './pbx.mjs';
 import { parseReview, tokensCost, waitable } from './ai.mjs';
 import { callStats } from './stats.mjs';
 
@@ -88,4 +88,29 @@ test('the figures of a period', () => {
   assert.equal(s.days.length, 1); assert.deepEqual({ in: s.days[0].in, out: s.days[0].out, missed: s.days[0].missed }, { in: 1, out: 1, missed: 2 });
   assert.equal(s.hours[1][10], 1, '14.12.2026 is a Monday');
   assert.equal(s.operators.find((o) => o.who === 'a').calls, 2);
+});
+test('a «Мои звонки» call becomes a call of ours', () => {
+  const own = new Set(['901112233']);
+  const talk = mapMoizvonki({ db_call_id: 77, direction: 0, user_id: 2, client_number: '+998 90 123 45 67', src_number: '998901112233', start_time: 1000, answer_time: 1009, end_time: 1100, duration: 91, answered: 1, recording: 'https://namuna.moizvonki.ru/rec/77.mp3' }, own);
+  assert.deepEqual({ ...talk }, { id: 'mz:77', src: 'pbx', dir: 'in', started: 1000, phone: '+998901234567', ext: 'm2', wait: 9, talk: 91, status: 'answered', recUrl: 'https://namuna.moizvonki.ru/rec/77.mp3' });
+  const missed = mapMoizvonki({ db_call_id: 78, direction: 0, user_id: 2, client_number: '901234567', start_time: 1000, answer_time: 0, end_time: 1030, duration: 0, answered: 0, recording: '' }, own);
+  assert.equal(missed.status, 'missed'); assert.equal(missed.wait, 30); assert.equal(missed.recUrl, '');
+  const out = mapMoizvonki({ db_call_id: 79, direction: 1, user_id: 1, client_number: '901234567', start_time: 1000, end_time: 1020, duration: 0, answered: 0 }, own);
+  assert.equal(out.status, 'noanswer'); assert.equal(out.dir, 'out'); assert.equal(out.ext, 'm1');
+  // an older application gives no answer time
+  assert.equal(mapMoizvonki({ db_call_id: 80, direction: 1, user_id: 1, client_number: '901234567', start_time: 1000, end_time: 1100, duration: 80, answered: 1 }, own).wait, 20);
+  assert.equal(mapMoizvonki({ db_call_id: 81, direction: 1, user_id: 1, client_number: '+998901112233', start_time: 1000, duration: 50, answered: 1 }, own), null, 'a call to our own telephone is not a parent');
+  assert.equal(mapMoizvonki({ db_call_id: 0, start_time: 1 }), null);
+  assert.equal(mapMoizvonki({ db_call_id: 82, direction: 0, user_id: 1, client_number: '901234567', start_time: 1000, duration: 50, answered: 1, recording: 'https://evil.example/x.mp3' }).recUrl, '', 'a recording only from the account itself');
+});
+test('the «Мои звонки» address is written any way', () => {
+  assert.equal(mzHost('namuna'), 'namuna.moizvonki.ru');
+  assert.equal(mzHost('https://Namuna.moizvonki.ru/accounts/profile/'), 'namuna.moizvonki.ru');
+  assert.equal(mzHost('evil.com'), '');
+  assert.equal(mzRecUrl('http://namuna.moizvonki.ru/a.mp3'), '');
+  assert.equal(mzRecUrl('https://x.moizvonki.ru.evil.com/a.mp3'), '');
+});
+test('«Мои звонки» is a station only with the address, the e-mail and the key', () => {
+  assert.equal(pbxOf({ pbx: { kind: 'moizvonki', domain: 'namuna.moizvonki.ru', login: 'a@b.uz', key: '' } }), null);
+  assert.ok(pbxOf({ pbx: { kind: 'moizvonki', domain: 'namuna.moizvonki.ru', login: 'a@b.uz', key: 'k' } }).dial);
 });

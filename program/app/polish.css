@@ -273,3 +273,7 @@ tr.voided td.numeric{text-decoration:line-through}
 .split-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .split-cols label{display:flex;flex-direction:column;gap:4px;font-weight:700}
 .split-cols input{height:42px;font-size:15px}
+
+/* ---- 19. «Мои звонки»: the smartphone dials a clicked number ---- */
+.toast.mzdial{max-width:min(520px,92vw)}
+.toast.mzdial.bad{background:#b42318;color:#fff}

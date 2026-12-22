@@ -112,3 +112,31 @@ export function PhoneWindow({s,openLead,onlyCalls=false}:{s:State;openLead?:(id:
    {!!others.length&&<p className="phone-others">{tr('Сейчас на линии')}: {others.map(o=>(tr(o.name)+(o.ext?' ('+o.ext+')':'')+(o.state==='talk'?' — '+tr('разговор'):''))).join(', ')}</p>}</div>}
  </div>;
 }
+
+// «Мои звонки»: the employee works at a computer, his own smartphone dials. A click on a telephone number (tel: link)
+// asks the calls service to start the call on the smartphone tied to him («m<id>=сотрудник»). On a phone or a tablet
+// the link stays a plain link: the smartphone dials it itself, and «Мои звонки» records the call either way.
+export function SmartphoneDial(){
+ const {tr}=useInterface();
+ const [on,setOn]=useState(false),[note,setNote]=useState<{text:string;bad?:boolean}|null>(null);
+ useEffect(()=>{let live=true;const load=()=>fetch('/api/calls/dial',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then((j:{on?:boolean})=>{if(live)setOn(!!j.on)}).catch(()=>{});load();const t=setInterval(load,300_000);return ()=>{live=false;clearInterval(t)}},[]);
+ useEffect(()=>{
+  if(!on)return;
+  let hide=0;
+  const click=(e:MouseEvent)=>{
+   if(e.defaultPrevented||!window.matchMedia('(pointer:fine)').matches)return;
+   const a=(e.target as HTMLElement).closest?.('a[href^="tel:"]');
+   if(!a)return;
+   e.preventDefault();
+   const to=decodeURIComponent(a.getAttribute('href')!.slice(4));
+   clearTimeout(hide);setNote({text:tr('Набираем на вашем смартфоне')+': '+to+'…'});
+   fetch('/api/calls/dial',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to})})
+    .then(async r=>{const j=await r.json().catch(()=>({})) as {error?:string};setNote(r.ok?{text:tr('Смартфон набирает номер — возьмите телефон')+': '+to}:{text:tr(j.error||'Не удалось набрать номер'),bad:true})})
+    .catch(()=>setNote({text:tr('Нет связи с сервером'),bad:true}))
+    .finally(()=>{hide=window.setTimeout(()=>setNote(null),7000)});
+  };
+  document.addEventListener('click',click);
+  return ()=>{document.removeEventListener('click',click);clearTimeout(hide)};
+ },[on,tr]);
+ return note?<div className={'toast mzdial'+(note.bad?' bad':'')} role="status"><PhoneCall size={17}/>{note.text}</div>:null;
+}
