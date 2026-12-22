@@ -251,7 +251,12 @@ tr.voided td.numeric{text-decoration:line-through}
 /* ---- 18. Simple payment entry: one search for the child, big payment-type buttons ---- */
 .childpicker .search{width:100%}
 .childpicker .search input{width:100%;font-size:15px;height:42px}
-.childresults{display:grid;gap:6px;margin-top:8px;max-height:300px;overflow:auto}
+.childresults{display:grid;gap:6px;margin-top:8px;max-height:360px;overflow:auto}
+.groupchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.groupchips .chip{height:auto;min-height:34px;padding:6px 12px;border:1px solid #d5dbe8;border-radius:999px;background:#fff;color:#131f58;cursor:pointer;font-size:14px}
+.groupchips .chip small{color:#7a849c;margin-left:4px}
+.groupchips .chip.on{background:#131f58;border-color:#131f58;color:#fff}
+.groupchips .chip.on small{color:#c9d0e6}
 .childresults button{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;text-align:left;padding:9px 12px;border:1px solid #e3e8f2;border-radius:10px;background:#fff;cursor:pointer;height:auto}
 .childresults button:hover{border-color:#131f58;background:#f5f7fc}
 .childresults button small{grid-column:1;color:#7a849c}
