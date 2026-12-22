@@ -103,6 +103,7 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'payroll': section='staff'; break;
     case 'health': section='health'; break;
     case 'staffTime': section='staff'; break;
+    case 'kpi': section='staff'; break;
     case 'stock': section=productSection(state.products.find(p=>p.id===payload.productId)); break;
   }
   return Boolean(section && mayWrite(viewer,section));

@@ -1,11 +1,12 @@
 import type { AccessBook, MonthlySummary } from './roles';
+import { kpiItem, kpiMax } from './kpi.ts';
 export type Row = Record<string, any>;
 export const attendanceStatuses = ['Не отмечен', 'Присутствует', 'Пробный день', 'Болезнь', 'По заявлению', 'Нет причины'] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
 // monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
 type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
-export type State = {crm?:import("./crm-data").Crm;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[]};
+export type State = {crm?:import("./crm-data").Crm;kpi?:Record<string,Record<string,Record<string,number>>>;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[]};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
@@ -322,7 +323,7 @@ export function reduce(input:State, action:Row, actor:string):State {
    requireThat(r.status!=='Посещает'||s.children.filter(c=>c.id!==r.id&&c.groupId===g.id&&c.status==='Посещает').length<g.capacity,'В группе нет свободных мест');
   }
   if(p.entity==='groups')requireThat(Number.isInteger(r.capacity)&&r.capacity>0&&r.capacity>=s.children.filter(c=>c.groupId===r.id&&c.status==='Посещает').length,'Вместимость меньше числа детей или не указана');
-  if(p.entity==='staff'){requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');requireThat(r.birth===undefined||r.birth===''||(validDate(r.birth)&&r.birth<=date),'Проверьте дату рождения');}
+  if(p.entity==='staff'){requireThat(Number.isSafeInteger(r.salary)&&r.salary>=0,'Проверьте оклад');requireThat(!r.groupId||s.groups.some(g=>g.id===r.groupId),'Выберите группу');if(!r.groupId)delete r.groupId;requireThat(r.birth===undefined||r.birth===''||(validDate(r.birth)&&r.birth<=date),'Проверьте дату рождения');}
   if(p.entity==='products'){
    requireThat(Number.isFinite(r.minimum)&&r.minimum>=0,'Проверьте минимальный остаток');
    // The warehouse is chosen once, when the product is created; its movements stay with it.
@@ -462,6 +463,15 @@ export function reduce(input:State, action:Row, actor:string):State {
   const i=s.staffTimes.findIndex(x=>x.date===p.date&&x.staffId===p.staffId);
   if(!status&&!note){if(i>=0)s.staffTimes.splice(i,1);}
   else{const row:Row={id:p.date+':'+p.staffId,date:p.date,staffId:p.staffId,status:status||'Пришёл',...(came?{in:came}:{}),...(left?{out:left}:{}),...(note?{note}:{}),by:actor};if(i>=0)s.staffTimes[i]=row;else s.staffTimes.push(row);}
+ }else if(type==='kpi'){
+  // a KPI figure the head typed for one employee and month (lib/kpi.ts); an empty one is removed and the counted figure is used again
+  requireThat(typeof p.month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p.month)&&p.month<=date.slice(0,7),'Проверьте месяц');open(p.month+'-01');
+  const x=s.staff.find(r=>r.id===p.staffId);requireThat(Boolean(x),'Выберите сотрудника');
+  const item=kpiItem(x,String(p.key));requireThat(Boolean(item),'Показатель не найден');
+  s.kpi??={};const m=(s.kpi[p.month]??={}),one=(m[p.staffId]??={});
+  if(p.value===null||p.value===undefined||p.value==='')delete one[item!.key];
+  else{const v=Number(String(p.value).replace(',','.'));requireThat(Number.isFinite(v)&&v>=0&&v<=kpiMax(item!),'Проверьте значение: от 0 до '+kpiMax(item!));one[item!.key]=Math.round(v*100)/100;}
+  if(!Object.keys(one).length)delete m[p.staffId];if(!Object.keys(m).length)delete s.kpi[p.month];
  }else if(type==='health'){
   // the nurse's morning check of one day: temperature, skin, mouth; an empty row removes the record
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя заполнять будущие даты');open(p.date);

@@ -277,3 +277,40 @@ tr.voided td.numeric{text-decoration:line-through}
 /* ---- 19. «Мои звонки»: the smartphone dials a clicked number ---- */
 .toast.mzdial{max-width:min(520px,92vw)}
 .toast.mzdial.bad{background:#b42318;color:#fff}
+
+/* ---- 20. KPI of the staff ---- */
+.warntext{color:#b45309}
+.kpipage .presets .chip small{opacity:.7;margin-left:3px}
+.kpirules{background:#f5f7fc;border:1px solid #e3e8f2;border-radius:12px;padding:12px 16px;margin:10px 0;font-size:13px;line-height:1.5}
+.kpirules ul{margin:6px 0 0;padding-left:18px}
+.kpinotice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:#fff8eb;border:1px solid #f3d9a4;border-radius:12px;padding:10px 14px;margin:10px 0}
+.kpitable th small,.kpitable td small,.kpisheet td small{display:block;font-weight:500;color:#7a849c;font-size:11px}
+.kpitable td small.goodtext{color:#0f7a43}.kpitable td small.warntext{color:#b45309}.kpitable td small.debttext{color:#b42318}
+.kpitable tbody tr{cursor:pointer}
+.kpitable tbody tr.selected td{background:#eef2fb}
+.kpitotal{font-size:16px}
+.kpitotal.big{font-size:30px;line-height:1}
+.kpitotal.big small{font-size:13px;margin-left:4px;color:#7a849c}
+.kpisheet{border:1px solid #e3e8f2;border-radius:14px;padding:14px}
+.kpisheethead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:10px}
+.kpisheethead h3{margin:0}
+.kpiinput input{width:110px;height:34px}
+.kpitable th,.kpisheettable th{white-space:normal;line-height:1.25;vertical-align:bottom}
+.kpitable th,.kpitable td,.kpisheettable th,.kpisheettable td{padding:8px 7px;font-size:12.5px}
+.kpitable th.kpicol{min-width:84px;max-width:130px}
+.kpisheettable td:first-child{min-width:170px}
+.kpiinput input{width:92px}
+@media (max-width:1500px){.kpisheettable td:first-child small{display:none}}
+@media (max-width:1200px){
+ .kpitable .kpicol{display:none}
+ .kpisheettable thead{display:none}
+ .kpisheettable,.kpisheettable tbody,.kpisheettable tfoot{display:block}
+ .kpisheettable tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;padding:10px 4px;border-bottom:1px solid #e3e8f2}
+ .kpisheettable td{display:block;border:0;padding:3px 4px}
+ .kpisheettable td:first-child{grid-column:1/-1;min-width:0}
+ .kpisheettable td[data-label]::before{content:attr(data-label);display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:#7a849c}
+ .kpisheettable tfoot td:empty{display:none}
+ .kpisheettable tr td:not(:first-child){counter-increment:none}
+}
+.kpitable th.kpicol{overflow-wrap:anywhere;hyphens:auto}
+.kpitable th.kpicol+th.kpicol{padding-left:12px}
