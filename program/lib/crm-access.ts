@@ -33,11 +33,12 @@ export function crmScope(s:State,viewer:Viewer,result:State){
  }
  for(const l of leads)if(mineIds.has(l.id)||canReport||finance){const pay=firstPayment(s,l.id);if(pay)c.paidDates![l.id]=pay.date}
  if(canReport&&!finance)c.paymentHistory=s.ledger.filter(x=>ids.has(x.enrollmentId)&&x.type==='payment'&&x.amount>0).map(x=>({enrollmentId:x.enrollmentId,date:x.date,linkedAt:x.linkedAt,void:x.void,voidedAt:x.voidedAt}));
+ if(canReport)c.childOf=Object.fromEntries(leads.flatMap(l=>{const k=l.stage==='won'&&l.childId?s.children.find(x=>x.id===l.childId):undefined;return k?[[l.id,{status:String(k.status),groupId:String(k.groupId)}]]:[]}));
  if(!read('crm')&&!read('crmEnroll')&&!canReport)c.people=c.people?.filter(p=>p.id===staffKey(viewer));
  result.crm=c;
  if(read('crm')||read('crmEnroll')||read('crmVisits')||canReport){
   const all=read('crm')||read('crmEnroll')||canReport;
-  if(!result.groups.length)result.groups=s.groups.filter(g=>all||viewer.groupIds?.includes(g.id)).map(g=>({id:g.id,name:g.name}));
+  if(!result.groups.length)result.groups=s.groups.filter(g=>all||viewer.groupIds?.includes(g.id)).map(g=>canReport?{id:g.id,name:g.name,teacher:g.teacher}:{id:g.id,name:g.name});
  }
  // A general attendance clerk also needs the trial roster, without marketing or family contacts.
  if(read('attendance')&&!limitedGroups(viewer)){

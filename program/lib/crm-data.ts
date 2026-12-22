@@ -23,7 +23,7 @@ export type Task = {id:string;leadId:string;owner:string;label:string;due:string
 export type Entry = {id:string;leadId:string;at:string;actor:string;label:string;note:string;from?:Stage;to?:Stage;visitId?:string;status?:VisitResult;/** a telephone call (the calls service keeps its recording and analysis) */callId?:string;score?:number;reviewed?:boolean};
 export type Schedule = {days:number[];open:string;close:string;minutes:number;followDays:number;waitDays:number;holidays:string[]};
 export type Person = {id:string;name:string;groups?:string[];sales:boolean;host:boolean};
-export type Crm = {leads:Lead[];visits:Visit[];tasks:Task[];events:Entry[];schedule:Schedule;paymentHistory?:Row[];people?:Person[];candidateCards?:Row[];paidDates?:Record<string,string>};
+export type Crm = {leads:Lead[];visits:Visit[];tasks:Task[];events:Entry[];schedule:Schedule;paymentHistory?:Row[];people?:Person[];candidateCards?:Row[];paidDates?:Record<string,string>;/** for report readers without the children list: the enrolled child's state, by deal */childOf?:Record<string,{status:string;groupId:string}>};
 export const defaultSchedule=():Schedule=>({days:[1,2,3,4,5],open:'09:00',close:'18:00',minutes:15,followDays:1,waitDays:7,holidays:[]});
 export const blankCrm=():Crm=>({leads:[],visits:[],tasks:[],events:[],schedule:defaultSchedule()});
 export const staffKey=(v:Viewer)=>v.kind==='admin'?ownerKey:v.staffId??'';
