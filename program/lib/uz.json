@@ -1235,5 +1235,14 @@
   "места не указаны": "o‘rinlar ko‘rsatilmagan",
   "заявок за месяц нет": "oy davomida arizalar yo‘q",
   "Группа (для воспитателя и помощника)": "Guruh (tarbiyachi va yordamchi uchun)",
-  "Показатель не найден": "Ko‘rsatkich topilmadi"
+  "Показатель не найден": "Ko‘rsatkich topilmadi",
+  "считается само": "o‘zi hisoblanadi",
+  "Сами считаются: посещаемость группы воспитателя, опоздания из «Приход и уход», наполняемость сада, конверсия заявок CRM — их не вводят. У дисциплины вводятся только нарушения по камерам, они добавляются к опозданиям.": "O‘zi hisoblanadi: tarbiyachi guruhining davomati, «Приход и уход»dagi kechikishlar, bog‘cha to‘lganligi, CRM arizalari konversiyasi — ular kiritilmaydi. Intizomda faqat kamera bo‘yicha qoidabuzarliklar kiritiladi, ular kechikishlarga qo‘shiladi.",
+  "дет.": "bola",
+  "раб. дн.": "ish kuni",
+  "опозданий": "kechikish",
+  "не пришёл": "kelmagan",
+  "— из «Приход и уход»": "— «Приход и уход»dan",
+  "договоров": "shartnoma",
+  "заявок": "ariza"
 }

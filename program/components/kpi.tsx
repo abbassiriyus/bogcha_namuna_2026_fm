@@ -17,6 +17,9 @@ type Props = {
 const monthName = (m: string) => { const [y, mm] = m.split('-'); return mm + '.' + y; };
 const tone = (v: number | null) => v === null ? 'muted' : v >= 90 ? 'goodtext' : v >= 70 ? 'warntext' : 'debttext';
 const num = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',');
+// the counted figure's note is built of a few fixed words: each is translated on its own
+const NOTE_WORDS = ['дет.', 'раб. дн.', 'опозданий', 'не пришёл', '— из «Приход и уход»', 'мест', 'договоров', 'заявок'];
+const noteText = (note: string, tr: (t: string) => string) => NOTE_WORDS.reduce((v, w) => v.split(w).join(tr(w)), tr(note));
 export const kpiValueText = (i: KpiItem, v: number | null) => v === null ? '—' : i.kind === 'pct' || i.kind === 'max100' ? num(v) + '%' : i.kind === 'rating' ? num(v) + ' / 5' : String(v);
 
 export function KpiPage({s, today, canWrite, busy, act, onFile, onPrint}: Props) {
@@ -61,7 +64,7 @@ export function KpiPage({s, today, canWrite, busy, act, onFile, onPrint}: Props)
       <ul><li>{tr('Доля или оценка: пропорционально цели (80% при цели 85% → 94%; 4,2 из 5 при цели 4,5 → 93%), не больше 100%.')}</li>
         <li>{tr('Цель «0» (травмы, нарушения, жалобы): 0 раз — 100%, 1 раз — 50%, 2 и больше — 0%.')}</li>
         <li>{tr('Расход продуктов «≤ 100%»: до нормы — 100%, каждый процент сверх нормы — минус 5.')}</li>
-        <li>{tr('Сами считаются: посещаемость группы воспитателя, опоздания из «Приход и уход», наполняемость сада, конверсия заявок CRM. Введённое вручную число заменяет посчитанное; у дисциплины нарушения по камерам добавляются к опозданиям.')}</li></ul>
+        <li>{tr('Сами считаются: посещаемость группы воспитателя, опоздания из «Приход и уход», наполняемость сада, конверсия заявок CRM — их не вводят. У дисциплины вводятся только нарушения по камерам, они добавляются к опозданиям.')}</li></ul>
     </div>}
     {role === 'teacher' && missing.length > 0 && <div className="kpinotice">
       <span>{tr('В группах указаны воспитатели без карточки сотрудника')}: <b>{missing.map(g => g.teacher + ' (' + g.name + ')').join(', ')}</b></span>
@@ -109,8 +112,8 @@ function KpiRow({line: l, month, staffId, canWrite, busy, act}: {line: KpiLine; 
   return <tr>
     <td><strong>{tr(i.name)}</strong><small>{tr(i.how)}</small></td>
     <td data-label={tr('Цель')}>{tr(i.goal)}</td><td data-label={tr('Вес')}>{i.weight}%</td>
-    <td data-label={tr('Посчитано')}>{i.auto ? <>{l.counted === null ? <span className="muted">—</span> : kpiValueText(i, l.counted)}<small className="muted">{tr(l.countedNote)}</small></> : <span className="muted">{tr('вручную')}</span>}</td>
-    <td data-label={tr('Ввести')}><div className="kpiinput"><input inputMode="decimal" aria-label={tr(i.name)} placeholder={hint} value={draft} disabled={!canWrite || busy} onChange={e => setDraft(e.target.value)} onBlur={e => save(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}/></div>{err && <small className="debttext">{err}</small>}</td>
+    <td data-label={tr('Посчитано')}>{i.auto ? <>{l.counted === null ? <span className="muted">—</span> : kpiValueText(i, l.counted)}<small className="muted">{noteText(l.countedNote, tr)}</small></> : <span className="muted">{tr('вручную')}</span>}</td>
+    <td data-label={tr('Ввести')}>{i.auto && i.key !== 'discipline' ? <small className="muted">{tr('считается само')}</small> : <><div className="kpiinput"><input inputMode="decimal" aria-label={tr(i.name)} placeholder={hint} value={draft} disabled={!canWrite || busy} onChange={e => setDraft(e.target.value)} onBlur={e => save(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}/></div>{err && <small className="debttext">{err}</small>}</>}</td>
     <td data-label={tr('Итог')}>{kpiValueText(i, l.value)}</td>
     <td data-label={tr('Выполнение')}>{l.score === null ? <span className="muted">{tr('не заполнено')}</span> : <span className={tone(l.score)}>{num(l.score)}%</span>}</td>
     <td data-label={tr('Баллы')}>{l.points === null ? '—' : num(l.points)}</td>
