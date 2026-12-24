@@ -112,10 +112,13 @@ function Days({days}:{days:Row[]}){
     {i%step===0&&<text x={x+bw/2} y={H-8} textAnchor="middle" fontSize="10" fill="#75809b">{d.day.slice(8)}.{d.day.slice(5,7)}</text>}</g>})}
   </svg>{tip&&<div className="call-tip" style={{left:Math.min(84,Math.max(4,tip.x*100))+'%'}}><b>{tip.day.split('-').reverse().join('.')}</b>{series.map(([k,label,color])=><span key={k}><i style={{background:color}}/>{tr(label)}: {tip[k]}</span>)}</div>}</div>:<p className="call-muted">{tr('За этот период звонков нет')}</p>}</article>;
 }
-function Hours({hours}:{hours:number[][]}){
- const {tr}=useInterface(),used=hours[0].map((_,h)=>hours.some(d=>d[h]>0)),from=Math.min(8,used.indexOf(true)<0?8:used.indexOf(true)),to=Math.max(19,used.lastIndexOf(true)),max=Math.max(1,...hours.flat());
+// rgb = the series colour of C (incoming #0091bd, outgoing #6a4ce2)
+function Hours({hours,title='Когда звонят (входящие, час × день недели)',rgb='0,145,189'}:{hours?:number[][];title?:string;rgb?:string}){
+ const {tr}=useInterface();
+ if(!hours)return null; // the calls service answered before it counted outgoing hours
+ const used=hours[0].map((_,h)=>hours.some(d=>d[h]>0)),from=Math.min(8,used.indexOf(true)<0?8:used.indexOf(true)),to=Math.max(19,used.lastIndexOf(true)),max=Math.max(1,...hours.flat());
  const cols=Array.from({length:to-from+1},(_,i)=>from+i);
- return <article className="call-panel wide"><h3>{tr('Когда звонят (входящие, час × день недели)')}</h3><div className="tablewrap"><table className="call-heat"><thead><tr><th/>{cols.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{[1,2,3,4,5,6,0].map(d=><tr key={d}><th>{tr(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d])}</th>{cols.map(h=>{const n=hours[d][h],k=n/max;return <td key={h} title={tr(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d])+' '+h+':00 — '+n} style={n?{background:`rgba(0,145,189,${0.12+k*0.78})`,color:k>0.5?'#fff':'#131f58'}:undefined}>{n||''}</td>})}</tr>)}</tbody></table></div></article>;
+ return <article className="call-panel wide"><h3>{tr(title)}</h3><div className="tablewrap"><table className="call-heat"><thead><tr><th/>{cols.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{[1,2,3,4,5,6,0].map(d=><tr key={d}><th>{tr(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d])}</th>{cols.map(h=>{const n=hours[d][h],k=n/max;return <td key={h} title={tr(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][d])+' '+h+':00 — '+n} style={n?{background:`rgba(${rgb},${0.12+k*0.78})`,color:k>0.5?'#fff':'#131f58'}:undefined}>{n||''}</td>})}</tr>)}</tbody></table></div></article>;
 }
 
 function Period({from,to,set}:{from:string;to:string;set:(from:string,to:string)=>void}){
@@ -235,7 +238,7 @@ export function CallsDesk({s,viewer,demo,say,openLead}:{s:State;viewer:Viewer;de
      {results.slice(0,4).map(r=><div key={r.key??r.name} className="ca-hero-line"><span>{tr(r.name)}</span><b>{r.n}</b><i><u style={{width:r.n*100/top+'%'}}/></i></div>)}</article></div>
     <article className="call-panel ca-alert"><h3><TriangleAlert size={16}/>{tr('Требует внимания')}</h3><div className="ca-alerts">{alerts.map(([label,n,note,tone,fn])=><button key={label} className={n?tone:'ok'} onClick={fn}><small>{tr(label)}</small><strong>{n}</strong><span>{tr(note)}</span></button>)}</div></article>
     <div className="call-panels"><Days days={stats.data.days}/></div></>})()}
-  {tab==='analytics'&&stats.data&&<div className="call-panels ca-pair"><Days days={stats.data.days}/><Hours hours={stats.data.hours}/><Bars title="Кто звонит" rows={stats.data.types}/><Bars title="Чем закончился разговор" rows={stats.data.results}/></div>}
+  {tab==='analytics'&&stats.data&&<div className="call-panels ca-pair"><Hours hours={stats.data.hours}/><Hours hours={stats.data.hoursOut} title="Когда звоним (исходящие, час × день недели)" rgb="106,76,226"/><Days days={stats.data.days}/><Bars title="Кто звонит" rows={stats.data.types}/><Bars title="Чем закончился разговор" rows={stats.data.results}/></div>}
   {tab==='demand'&&stats.data&&<div className="call-panels"><Bars title="О чём спрашивают" rows={stats.data.topics}/><Bars title="Почему не договорились" rows={stats.data.objections}/><Bars title="Откуда узнали о саде" rows={stats.data.sources}/>
     <article className="call-panel"><h3>{tr('Спросили, а у нас этого нет')}</h3>{stats.data.missing.length?<div className="call-bars">{sameNames(stats.data.missing).map((m:Row,_i:number,all:Row[])=><div key={m.name} title={m.quotes.join(' · ')}><span>{tr(m.name)}</span><i><b style={{width:Math.max(2,m.n*100/all[0].n)+'%'}}/></i><em>{m.n}</em></div>)}</div>:<p className="call-muted">{tr('Пока нет данных')}</p>}</article></div>}
   {tab==='staff'&&stats.data&&<div className="call-panels"><article className="call-panel wide"><h3>{tr('Средняя оценка по критериям (из 10)')}</h3><div className="call-criteria two">{stats.data.criteria.map((x:Row)=><div key={x.key}><span>{tr(x.name)}</span><i><b style={{width:(x.avg??0)*10+'%'}} className={x.avg===null?'':scoreTone(x.avg*10)}/></i><em>{x.avg===null?'—':x.avg}</em></div>)}</div></article>

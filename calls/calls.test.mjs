@@ -87,6 +87,8 @@ test('the figures of a period', () => {
   assert.equal(s.totals.analysed, 1, 'a review marked wrong is out of the figures'); assert.equal(s.totals.avgScore, 80); assert.equal(s.totals.complaints, 0);
   assert.equal(s.days.length, 1); assert.deepEqual({ in: s.days[0].in, out: s.days[0].out, missed: s.days[0].missed }, { in: 1, out: 1, missed: 2 });
   assert.equal(s.hours[1][10], 1, '14.12.2026 is a Monday');
+  assert.equal(s.hours[1][13], 0, 'an outgoing call is not in the incoming grid'); assert.equal(s.hoursOut[1][13], 1, 'it is in the outgoing grid');
+  assert.equal(s.hoursOut.flat().reduce((a, b) => a + b, 0), 1);
   assert.equal(s.operators.find((o) => o.who === 'a').calls, 2);
 });
 test('a «Мои звонки» call becomes a call of ours', () => {
