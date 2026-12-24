@@ -71,7 +71,7 @@ export async function callsReference(request:Request,store:NurseryStore,secret:s
   if(!fromCalls(request,secret))return json({error:'Не найдено'},404);
   // ?facts=1 — the kindergarten's numbers for the AI adviser: the totals, then every child, worker and request under a code;
   // names = the codes → names table, kept by the calls service on this server (it never goes to the AI)
-  if(new URL(request.url).searchParams.get('facts')){const st=(await store.read()).state,day=today(),people=advisorPeople(st,day);return json({text:advisorFacts(st,day)+'\n'+people.text,names:people.names});}
+  if(new URL(request.url).searchParams.get('facts')){const st=(await store.read()).state,day=today(),people=advisorPeople(st,day);return json({text:advisorFacts(st,day)+'\n'+people.text,names:people.names,ids:people.ids});}
   return json(gardenFacts((await store.read()).state));
 }
 /** The calls service tells what happened on the telephone: finished calls and what the AI heard in them. */

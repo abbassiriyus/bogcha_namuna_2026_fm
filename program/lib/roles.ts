@@ -100,6 +100,7 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'void': section=ledgerSection(state.ledger.find(l=>l.id===payload.id)?.type); break;
     case 'paymentMethod': case 'accrue': case 'monthDiscount': section='finance'; break;
     case 'billing': return false; // only the owner chooses how tuition is counted
+    case 'removeChild': return false; // only the owner removes a child's card (a duplicate made by mistake)
     case 'payroll': section='staff'; break;
     case 'health': section='health'; break;
     case 'staffTime': section='staff'; break;

@@ -1244,5 +1244,22 @@
   "не пришёл": "kelmagan",
   "— из «Приход и уход»": "— «Приход и уход»dan",
   "договоров": "shartnoma",
-  "заявок": "ariza"
+  "заявок": "ariza",
+  "Удалить ребёнка": "Bolani o‘chirish",
+  "Вы действительно хотите удалить этого ребёнка из базы?": "Rostdan ham bu bolani bazadan o‘chirmoqchimisiz?",
+  "Карточка, начисления, отметки посещаемости и осмотры ребёнка будут удалены. Запись останется в журнале изменений.": "Bolaning kartasi, hisoblangan to‘lovlari, davomat belgilari va tibbiy ko‘riklari o‘chiriladi. Yozuv o‘zgarishlar jurnalida qoladi.",
+  "Отменено": "Bekor qilindi",
+  "Не удалось удалить": "O‘chirib bo‘lmadi",
+  "удалён из базы.": "bazadan o‘chirildi.",
+  "Удаление ребёнка": "Bolani o‘chirish",
+  "Да, удалить": "Ha, o‘chirish",
+  "Удаляем…": "O‘chirilmoqda…",
+  "Долг по лицевому счёту на": "Shaxsiy hisob bo‘yicha qarz,",
+  "Последняя оплата": "Oxirgi to‘lov",
+  "Должников": "Qarzdorlar",
+  "на сегодня": "bugungi holat",
+  "по лицевым счетам": "shaxsiy hisoblar bo‘yicha",
+  "Должников нет — все оплатили": "Qarzdorlar yo‘q — hamma to‘lagan",
+  "Оплат нет": "To‘lov yo‘q",
+  "Отметок посещаемости": "Davomat belgilari"
 }

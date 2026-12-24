@@ -300,6 +300,21 @@ function reconcileCharges(s: State, child: Row, month: string, period: TuitionPe
  });
 }
 
+/**
+ * Why a child's card may not be removed (empty: it may). The owner removes a card made by mistake — a duplicate (24.12: the
+ * owner could not remove a second «Jabbarov MuhammadMurod»). Money taken stays: a card with payments or refunds that are not
+ * cancelled is refused, so the cash desk's totals never change by a removal; a closed month is never touched.
+ */
+export function childRemovalBlock(s:State, id:string, uz=false):string {
+ const money=s.ledger.filter(x=>x.childId===id&&!x.void&&['payment','refund'].includes(x.type));
+ const sum=new Intl.NumberFormat('ru-RU').format(money.reduce((v,x)=>v+x.amount,0));
+ if(money.length)return uz?`Bolada to‘lov yoki qaytarishlar bor (${money.length} ta, ${sum} so‘m). Avval ularni «Kassa»da yoki shaxsiy hisobda o‘chiring — keyin kartani o‘chirish mumkin.`:`У ребёнка есть оплаты или возвраты (${money.length} на ${sum} сум). Сначала удалите их в «Касса» или в лицевом счёте — после этого карточку можно удалить.`;
+ const months=[...s.ledger.filter(x=>x.childId===id).map(x=>x.date),...s.attendance.filter(x=>x.childId===id).map(x=>x.date)].map(d=>String(d).slice(0,7));
+ const closed=months.find(m=>s.closed.includes(m));
+ if(closed)return uz?`Bolaning yopilgan oyda (${closed}) yozuvlari bor. Kartani o‘chirish uchun oyni sozlamalarda oching.`:`У ребёнка есть записи в закрытом месяце ${closed}. Откройте месяц в настройках, чтобы удалить карточку.`;
+ return '';
+}
+
 export function reduce(input:State, action:Row, actor:string):State {
  const s=structuredClone(input),{type,payload:p={}}=action; const date=today();
  const id=action.id;requireThat(str(id,100)&&id.length>5,'Некорректный идентификатор');
@@ -518,6 +533,18 @@ export function reduce(input:State, action:Row, actor:string):State {
     line.reason = p.reason;
    }
   }
+ }else if(type==='removeChild'){
+  // the card and everything that belongs only to it: charges and recalculations, cancelled payments, marks, the month's terms,
+  // the nurse's checks; a request of the CRM keeps its history and only loses the link. The journal keeps all of it.
+  const c=s.children.find(x=>x.id===p.childId);requireThat(c,'Ребёнок не найден');
+  const why=childRemovalBlock(s,c.id);requireThat(!why,why);
+  const tuition=Object.entries(s.tuition??{}).filter(([k])=>k.endsWith(':'+c.id));
+  p.name=c.name;
+  p.removed={child:c,ledger:s.ledger.filter(x=>x.childId===c.id),attendance:s.attendance.filter(x=>x.childId===c.id),tuition:Object.fromEntries(tuition),health:(s.health??[]).filter(h=>h.childId===c.id)};
+  s.children=s.children.filter(x=>x.id!==c.id);s.ledger=s.ledger.filter(x=>x.childId!==c.id);s.attendance=s.attendance.filter(x=>x.childId!==c.id);
+  for(const [k] of tuition)delete s.tuition![k];
+  if(s.health)s.health=s.health.filter(h=>h.childId!==c.id);
+  for(const l of s.crm?.leads??[])if(l.childId===c.id)delete l.childId;
  }else if(type==='stock'){
   requireThat(s.products.some(x=>x.id===p.productId),'Выберите продукт');requireThat(Number.isFinite(p.qty)&&p.qty>0,'Укажите количество');requireThat(['in','out'].includes(p.kind),'Неверная операция');requireThat(validDate(p.date),'Проверьте дату');open(p.date);
   requireThat(Number.isFinite(p.price)&&p.price>=0&&str(p.note,1000),'Проверьте цену');if(p.kind==='out')requireThat(stockBalance(s,p.productId)>=p.qty,'Недостаточный остаток');s.stock.push({...p,id});

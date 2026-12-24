@@ -18,10 +18,11 @@ export function advisorSystem(lang, facts, voice) {
 - Разбор одного ребёнка («Б-…»): группа и возраст, посещаемость и её причины (болезни, пропуски без причины, сколько дней подряд не ходит), деньги (тариф, скидка, долг или аванс, как платит), здоровье и аллергия; затем что тревожит и что сделать: с кем поговорить, что предложить родителям. По каждому выводу — цифры из его строки.
 - Если просят «по каждому ребёнку» / «кто в зоне риска» — пройди по строкам ВСЕХ детей и назови тех, у кого есть повод для внимания (долг, пропуски, болезни, давно не ходит), с кодом и коротким поводом; остальных не перечисляй, только их число.
 - Медицинских, юридических и налоговых заключений не давай — советуй обратиться к специалисту.
+- Удаление ребёнка из базы (просят «o'chir», «удали», «dublikatni o'chir»): сам ты ничего не удаляешь, удаляет программа после подтверждения руководителя. Определи, о каком ребёнке речь (код Б-…). У строки с пометкой «ТО ЖЕ ФИО, ЧТО У Б-…» есть двойник — сравни обе строки (с какого числа, оплаты, посещаемость) и предложи удалить ту, где нет оплат и меньше данных; если неясно, какую — спроси и remove не возвращай. Если у ребёнка есть оплаты («последняя оплата …») — скажи, что карточку с оплатами удалить нельзя: сначала нужно удалить оплаты в «Kassa», и remove не возвращай. Когда ребёнок ясен — верни его код в "remove" и в ответе спроси одним предложением: «Rostdan ham Б-… ni bazadan o'chirmoqchimisiz?» (на языке ответа). Если руководитель ответил на ЭТОТ твой вопрос явным согласием («ha», «да», «o'chir», «hа, o'chiring») — верни тот же код в "remove" и "confirmed": true, а в answer коротко скажи, что удаляешь. Без такого согласия на твой вопрос confirmed всегда false. В остальных ответах remove — пустая строка.
 - ${voice ? 'Это разговор ГОЛОСОМ: ответ прозвучит вслух. Говори коротко — три–пять предложений, без списков, без звёздочек, скобок и значков; числа произноси так, как их говорят вслух.' : 'Это переписка: отвечай коротко — до восьми строк; можно короткий список через «—». Числа пиши цифрами (19 детей, 57%, 4,1 млн сум), даже если раньше в разговоре они звучали словами. Без разметки Markdown, без звёздочек и решёток.'}
 - Заканчивай одной ободряющей или направляющей фразой либо коротким вопросом, что разобрать дальше — но не каждый раз одинаково.
 
-Ответ верни как JSON: {"heard": "<если пришло голосовое сообщение — дословно, что сказал руководитель; иначе пустая строка>", "answer": "<твой ответ>"}.
+Ответ верни как JSON: {"heard": "<если пришло голосовое сообщение — дословно, что сказал руководитель; иначе пустая строка>", "answer": "<твой ответ>", "remove": "<код ребёнка Б-… к удалению или пустая строка>", "confirmed": false}.
 
 СВОДКА САДА:
 ${facts}`;
@@ -52,7 +53,9 @@ export async function advise(key, { lang, facts, turns, audio, mime, voice }) {
   try { j = JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
   const answer = String(j?.answer ?? (j ? '' : text)).trim();
   if (!answer) return { ok: false, status: 502, error: 'Советник не ответил — повторите вопрос' };
-  return { ok: true, answer: answer.slice(0, 16000), heard: String(j?.heard ?? '').trim().slice(0, 1000), tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
+  // a child to remove, by its code (the program asks the owner and removes only after his «yes»)
+  const remove = /^[БB]-\d{1,4}$/.test(String(j?.remove ?? '').trim()) ? 'Б-' + String(j.remove).trim().slice(2) : '';
+  return { ok: true, answer: answer.slice(0, 16000), heard: String(j?.heard ?? '').trim().slice(0, 1000), remove, confirmed: remove !== '' && j?.confirmed === true, tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
 }
 
 /** 16-bit mono PCM -> a WAV file. */
@@ -82,7 +85,10 @@ export async function speak(key, text, lang) {
 
 // ---- codes ↔ names (kept here, on this server: the AI sees only the codes) ----
 const LATIN = { B: 'Б', S: 'С', L: 'Л' };
-const CODE = /(?<![\p{L}\d])([БСЛBSL])-(\d{1,4})(?![\p{L}\d])/gu;
+// a code may carry an Uzbek ending («Б-12ni», «Б-12ning»): the name goes back with the same ending
+const CODE = /(?<![\p{L}\d])([БСЛBSL])-(\d{1,4})(?!\d)/gu;
+// Uzbek endings after a name («Saidov Akbarni o'chir», «Akbarning to'lovi»): the name still becomes its code, the ending stays
+const ENDING = "(?:ning|niki|ni|ga|ka|qa|da|ta|dan|tan|dek|day|lar|larni|larning|ниң|нинг|ни|га|ка|қа|да|дан|дек)?";
 /** The answer for the screen: the codes the AI used → the names. */
 export function namesIn(text, names) {
   return String(text).replace(CODE, (all, k, n) => names[(LATIN[k] ?? k) + '-' + n] || all);
@@ -103,7 +109,7 @@ export function codesIn(text, names) {
   let out = String(text);
   for (const [name, code] of pairs) {
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    out = out.replace(new RegExp('(?<![\\p{L}])' + esc + '(?![\\p{L}])', 'giu'), code);
+    out = out.replace(new RegExp('(?<![\\p{L}])' + esc + '(?=' + ENDING + '(?![\\p{L}]))', 'giu'), code);
   }
   return out;
 }

@@ -83,7 +83,8 @@ export function advisorFacts(s: State, today: string): string {
 // «tizimning barcha ma'lumotlarini ai tahlil qila olishi kerak»). Every child, worker and open request gets a line with all its
 // numbers under a code (Б-12, С-3, Л-7) — never a name, a parent or a telephone. The calls service keeps the codes → names
 // table on this server: it puts the names back into the answer and turns names in the head's questions into codes.
-export type People = {text: string; names: Record<string, string>};
+// ids: a child's code → its card id, for the owner's «remove this child» asked through the adviser (kept by the calls service, never sent to the AI).
+export type People = {text: string; names: Record<string, string>; ids: Record<string, string>};
 const ageOf = (birth: string, today: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(birth))) return '';
   const [y, m, d] = birth.split('-').map(Number), [ty, tm, td] = today.split('-').map(Number);
@@ -91,7 +92,7 @@ const ageOf = (birth: string, today: string) => {
   return `${Math.floor(months / 12)} г. ${months % 12} мес.`;
 };
 export function advisorPeople(s: State, today: string): People {
-  const names: Record<string, string> = {}, out: string[] = [];
+  const names: Record<string, string> = {}, ids: Record<string, string> = {}, out: string[] = [];
   const month = today.slice(0, 7), since30 = shiftDays(today, -30), since90 = shiftDays(today, -90);
   const groupName = (id: unknown) => s.groups.find(g => g.id === id)?.name ?? 'без группы';
   const order = (c: Row) => (c.status === 'Посещает' ? 0 : 1) * 1000 + Math.max(0, s.groups.findIndex(g => g.id === c.groupId));
@@ -106,8 +107,12 @@ export function advisorPeople(s: State, today: string): People {
     return `пришёл ${came} из ${rows.length} отметок (${pct(came, rows.length)}); болезнь ${count(rows, 'Болезнь')}, по заявлению ${count(rows, 'По заявлению')}, без причины ${count(rows, 'Нет причины')}`;
   };
   out.push('', 'ДЕТИ ПО ОДНОМУ (код | группа | возраст | в саду с | статус | тариф и скидка | счёт | оплаты | посещаемость | здоровье | аллергия)');
+  // two cards under one name (a duplicate made by mistake) are told to the AI by their codes, never by the name
+  const key = (c: Row) => String(c.name ?? '').trim().replace(/\s+/g, ' ').toLowerCase(), byName = new Map<string, string[]>();
+  kids.forEach((c, i) => { if (key(c)) (byName.get(key(c)) ?? byName.set(key(c), []).get(key(c))!).push('Б-' + (i + 1)); });
   kids.forEach((c, i) => {
-    const code = 'Б-' + (i + 1); names[code] = String(c.name ?? '');
+    const code = 'Б-' + (i + 1); names[code] = String(c.name ?? ''); ids[code] = String(c.id);
+    const twins = (byName.get(key(c)) ?? []).filter(x => x !== code);
     const marks = (marksOf.get(c.id) ?? []).sort((a, b) => a.date < b.date ? -1 : 1), last30 = marks.filter(a => a.date >= since30), thisMonth = marks.filter(a => String(a.date).startsWith(month));
     let away = 0; for (let k = marks.length - 1; k >= 0 && marks[k].status !== 'Присутствует' && marks[k].status !== 'Пробный день'; k--) away++;
     const pays = (payOf.get(c.id) ?? []).sort((a, b) => a.date < b.date ? -1 : 1), lastPay = pays.at(-1), pays90 = pays.filter(p => p.date >= since90);
@@ -119,7 +124,7 @@ export function advisorPeople(s: State, today: string): People {
       lastPay ? `последняя оплата ${lastPay.date} — ${money(lastPay.amount)}${lastPay.method ? ' (' + lastPay.method + ')' : ''}; за 90 дней ${pays90.length} опл. на ${money(pays90.reduce((v, p) => v + (Number(p.amount) || 0), 0))}` : 'оплат не было',
       last30.length ? '30 дней: ' + marksText(last30) + (thisMonth.length && thisMonth.length !== last30.length ? '; этот месяц: ' + marksText(thisMonth) : '') + (away >= 2 ? `; сейчас не ходит ${away} отмеч. дней подряд` : '') : 'отметок посещения за 30 дней нет',
       hl.length ? `осмотров за 30 дней ${hl.length}, температура ≥37,2 — ${hot}, замечания кожа/горло — ${notes}` : 'осмотров нет',
-      /^[\s\-—–.]*$|^(нет|yo.?q|йўқ|yoq)$/i.test(String(c.allergy ?? '').trim()) ? 'аллергии нет' : 'аллергия: ' + c.allergy].join(' | '));
+      /^[\s\-—–.]*$|^(нет|yo.?q|йўқ|yoq)$/i.test(String(c.allergy ?? '').trim()) ? 'аллергии нет' : 'аллергия: ' + c.allergy, ...(twins.length ? ['ТО ЖЕ ФИО, ЧТО У ' + twins.join(', ') + ' (возможный дубликат карточки)'] : [])].join(' | '));
   });
 
   const staff = [...s.staff].sort((a, b) => (a.status === 'Работает' ? 0 : 1) - (b.status === 'Работает' ? 0 : 1));
@@ -146,5 +151,5 @@ export function advisorPeople(s: State, today: string): People {
         t ? `${t.label} до ${t.due}${t.due < today ? ' (ПРОСРОЧЕНА)' : ''}` : 'задачи нет', v.length ? v.map(x => `${x.date} ${x.status}`).join(', ') : 'визитов нет', l.lostReason || ''].join(' | '));
     });
   }
-  return {text: out.join('\n'), names};
+  return {text: out.join('\n'), names, ids};
 }

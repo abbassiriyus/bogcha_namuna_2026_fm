@@ -218,6 +218,10 @@
 .ai-write{display:flex;align-items:flex-end;gap:4px;padding:8px;border-top:1px solid var(--line)}.ai-write textarea{flex:1;min-width:0;min-height:36px;max-height:110px;resize:none;border-radius:11px;padding:8px 10px;font-size:13.5px;line-height:1.35}
 .ai-write .iconbtn{min-height:36px;padding:8px;flex:none}.ai-write .iconbtn[aria-pressed=true]{color:#1d5fd0;background:#e4edfd}.ai-write .iconbtn.rec{color:#fff;background:#d2452f}.ai-send{min-height:36px;width:38px;padding:0;border-radius:11px;flex:none}
 .ai-error{margin:0;padding:6px 12px;font-size:12.5px;color:#b3261e;background:#fff3f1}
+/* removing a child asked through the adviser: the question with the name, «Да, удалить» / «Нет» */
+.ai-confirm{margin:0;padding:10px 12px;border-top:1px solid #f3c2bd;background:#fff6f5;display:grid;gap:8px}.ai-confirm p{margin:0;display:grid;gap:3px;font-size:13px;color:#7a1d16}.ai-confirm strong{font-size:14.5px;color:#b42318}.ai-confirm em{font-style:normal;font-size:12px;color:#5b2a25}.ai-confirm small{font-size:11.5px;color:#8a4a44}.ai-confirm div{display:flex;gap:8px}.ai-confirm button{min-height:0;padding:7px 14px;font-weight:700}.ai-confirm button.danger{background:#b42318;border-color:#b42318;color:#fff}
+/* the owner's «Удалить ребёнка» on the child's card */
+.actions button.removechild{margin-left:auto;color:#b42318;border-color:#f3c2bd;background:#fff}.actions button.removechild:hover{background:#fde8e7}
 .ai-foot{margin:0;padding:5px 12px 7px;font-size:11px;color:#7a859c;text-align:center;border-top:1px solid #f0f2f7}
 @media (max-width:560px){.ai-panel{right:8px;left:8px;bottom:8px;width:auto;max-width:none;height:calc(100vh - 70px)}.phone:has(+.ai-launch){right:74px}.phone:not(.open) header span{display:none}}
 @media print{.ai-launch,.ai-panel{display:none}}
@@ -225,3 +229,10 @@
 .ai-micask svg{color:#1d5fd0;margin-top:2px}.ai-micask p{margin:0}.ai-micask strong{display:block;font-size:13px}.ai-micask button{grid-column:2;justify-self:start;min-height:30px;padding:4px 12px;font-size:12.5px;font-weight:700;background:#131f58;border-color:#131f58;color:#fff;border-radius:8px}
 .ai-micask.bad{background:#fff6ef;border-top-color:#f6d7b8}.ai-micask.bad svg{color:#b4520b}
 .phone-note .textbtn{display:inline;min-height:0;font-size:12.5px;font-weight:700}
+/* «Касса» → «Должники»: the count on the tab, the child's name opens the card, a small «Принять оплату» in the row */
+.cashtabs .tabcount{margin-left:6px;padding:0 7px;border-radius:999px;background:#fde8e7;color:#b42318;font-size:11.5px;font-weight:700;line-height:18px}
+table.debtors td.empty{display:table-cell;padding:22px;text-align:center;color:#5b6781}
+table.debtors .linklike{min-height:0;padding:0;border:0;background:none;color:var(--brand-navy);font-weight:600;text-align:left;cursor:pointer}
+table.debtors .linklike:hover{text-decoration:underline}
+table.debtors button.small{min-height:0;padding:5px 11px;font-size:12.5px;white-space:nowrap}
+table.debtors a{color:inherit;text-decoration:none;white-space:nowrap}

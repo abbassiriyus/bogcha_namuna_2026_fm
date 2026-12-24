@@ -3,6 +3,9 @@
 // overall state: a small face that listens and answers by voice, and a written chat. Both keep one conversation.
 // The answers come from the calls service (/api/calls/advisor): Gemini reads the totals and every child, worker and request under
 // a code — no names leave the server; the service puts the names back into the answer. «Разбор ребёнка» asks about one child.
+// Asked to remove a child from the base (24.12, the owner), the AI never removes: it names the child, this window asks «Вы
+// действительно хотите удалить…?» with the child's name, and only «Да» here (or the owner's «ha» to that same question) removes it
+// through the page — the same owner-only action as the card's button.
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {Keyboard,Mic,MicOff,Send,Square,Volume2,VolumeX,X} from 'lucide-react';
 import {useInterface} from '../lib/language';
@@ -12,10 +15,11 @@ type Turn={role:'user'|'model';text:string};
 type Mood='idle'|'listen'|'think'|'speak';
 const QUICK=['Полный диагноз сада','Кто из детей требует внимания?','Прогноз на этот месяц','Как посещаемость?','Что с долгами?','Как идут продажи?'];
 
-async function post(path:string,body:unknown):Promise<{answer?:string;heard?:string;audio?:string}>{
+type Removal={id:string;name:string;confirmed?:boolean};
+async function post(path:string,body:unknown):Promise<{answer?:string;heard?:string;audio?:string;remove?:Removal}>{
  let r:Response;
  try{r=await fetch('/api/calls/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('Нет связи с сервером')}
- const j=await r.json().catch(()=>({})) as {error?:string;answer?:string;heard?:string;audio?:string};
+ const j=await r.json().catch(()=>({})) as {error?:string;answer?:string;heard?:string;audio?:string;remove?:Removal};
  if(!r.ok)throw new Error(j.error||'Советник сейчас недоступен');
  return j;
 }
@@ -46,10 +50,12 @@ export function Face({mood,level=0,size=120}:{mood:Mood;level?:number;size?:numb
  </svg>;
 }
 
-export function Advisor({kids=[]}:{kids?:{id:string;name:string;group:string}[]}){
+export function Advisor({kids=[],onRemove,about}:{kids?:{id:string;name:string;group:string}[];onRemove?:(id:string)=>Promise<string>;about?:(id:string)=>string}){
  const {tr,language}=useInterface();
  const [open,setOpen]=useState(false),[mode,setMode]=useState<'face'|'chat'>('face'),[turns,setTurns]=useState<Turn[]>([]),[mood,setMood]=useState<Mood>('idle'),[level,setLevel]=useState(0);
  const [kid,setKid]=useState(''),[text,setText]=useState(''),[error,setError]=useState(''),[aloud,setAloud]=useState(false),[secs,setSecs]=useState(0),[micOk,setMicOk]=useState<MicState>('unknown');
+ const [pending,setPending]=useState<Removal|null>(null),[removing,setRemoving]=useState(false),fresh=useRef(false),pend=useRef<Removal|null>(null);
+ pend.current=pending;
  const rec=useRef<{stop:()=>void}|null>(null),player=useRef<HTMLAudioElement|null>(null),meter=useRef<{stop:()=>void}|null>(null),list=useRef<HTMLDivElement>(null),live=useRef(true),all=useRef<Turn[]>([]);
  all.current=turns;
  useEffect(()=>{live.current=true;return ()=>{live.current=false;rec.current?.stop();meter.current?.stop();player.current?.pause()}},[]);
@@ -80,12 +86,24 @@ export function Advisor({kids=[]}:{kids?:{id:string;name:string;group:string}[]}
   const before=question?[...all.current,{role:'user' as const,text:question}]:all.current;
   if(question)setTurns(before);setMood('think');
   try{
-   const r=await post('advisor',{lang:language,voice,turns:before,audio});if(!live.current)return;
+   const r=await post('advisor',{lang:language,voice,turns:before,audio,fresh:fresh.current});if(!live.current)return;fresh.current=false;
    const next=[...before,...(audio?[{role:'user' as const,text:r.heard||'🎤'}]:[]),{role:'model' as const,text:r.answer??''}];setTurns(next);
+   // the owner said «ha» to the question already on the screen about this same child: removed; else the question is (re)asked
+   if(r.remove&&onRemove){if(r.remove.confirmed&&pend.current?.id===r.remove.id){setMood('idle');await removeRef.current(pend.current,next);return;}setPending({id:r.remove.id,name:r.remove.name});}
+   else if(!r.remove)setPending(null);
    if(voice||aloud)await say(r.answer??'');else setMood('idle');
   }catch(e){if(live.current){setError((e as Error).message);setMood('idle')}}
  },[mode,language,aloud,say,hush]);
 
+ // the removal itself, after «Да»: the page removes the card (owner only, money taken blocks it) and the result is said in the talk
+ async function removeNow(p:Removal,base=all.current){
+  if(!onRemove||removing)return;setRemoving(true);
+  try{const err=await onRemove(p.id);if(!live.current)return;fresh.current=true;
+   const text=err||'«'+p.name+'» '+tr('удалён из базы.');setTurns([...base,{role:'model',text}]);setPending(null);
+   if(mode==='face'||aloud)void say(text);
+  }finally{if(live.current)setRemoving(false)}
+ }
+ const removeRef=useRef(removeNow);removeRef.current=removeNow;
  const listen=async()=>{
   hush();setError('');
   const got=await openMic();
@@ -135,6 +153,9 @@ export function Advisor({kids=[]}:{kids?:{id:string;name:string;group:string}[]}
     <button className={'iconbtn'+(mood==='listen'?' rec':'')} disabled={mood==='think'} onClick={mic} aria-label={tr(mood==='listen'?'Остановить запись':'Говорить')}>{mood==='listen'?<Square size={16}/>:<Mic size={17}/>}</button>
     <button className="primary ai-send" disabled={busy||!text.trim()} onClick={send} aria-label={tr('Отправить')}><Send size={16}/></button></div></>}
   {(micBad||(micOk==='prompt'&&mode==='face'))&&<div className={'ai-micask'+(micBad?' bad':'')} role="alert"><MicOff size={18}/><p>{(micOk==='denied'||micOk==='prompt')&&<strong>{tr('Разрешите доступ к микрофону')}</strong>}{tr(micHelp(micOk))}</p><button onClick={()=>void recheck()}>{tr(micBad?'Проверить снова':'Разрешить микрофон')}</button></div>}
+  {pending&&<div className="ai-confirm" role="alertdialog" aria-label={tr('Удаление ребёнка')}>
+   <p>{tr('Вы действительно хотите удалить этого ребёнка из базы?')}<strong>{pending.name}</strong>{about&&<em>{about(pending.id)}</em>}<small>{tr('Карточка, начисления, отметки посещаемости и осмотры ребёнка будут удалены. Запись останется в журнале изменений.')}</small></p>
+   <div><button className="danger" disabled={removing||busy} onClick={()=>void removeNow(pending)}>{tr(removing?'Удаляем…':'Да, удалить')}</button><button disabled={removing} onClick={()=>setPending(null)}>{tr('Нет')}</button></div></div>}
   {error&&<p className="ai-error" role="alert">{tr(error)}</p>}
   <p className="ai-foot">{tr('Отвечает Gemini по данным сада: дети и сотрудники уходят к нему под кодами, имена подставляются здесь.')}</p>
  </section>;

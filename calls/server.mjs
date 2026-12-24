@@ -187,7 +187,7 @@ function listCalls(q, only) {
 }
 // The web phone: an employee talks from the browser through his own extension of the station (onlinePBX WebRTC).
 // The extension is the one written for him in «Внутренние номера» (by his login or his name).
-let factsText = '', factsNames = {}, factsAt = 0; // the kindergarten's numbers for the AI adviser, refreshed once a minute
+let factsText = '', factsNames = {}, factsIds = {}, factsAt = 0; // the kindergarten's numbers for the AI adviser, refreshed once a minute
 let phoneSt = { k: '', st: null };
 const online = new Map(); // login -> { name, ext, state, at }: who has the web phone on right now
 function phoneStation(s) {
@@ -408,17 +408,21 @@ http.createServer(async (req, res) => {
       const turns = (Array.isArray(b.turns) ? b.turns : []).filter((t) => t && typeof t.text === 'string' && t.text.trim()).slice(-16);
       const audio = typeof b.audio === 'string' && b.audio.length > 2000 ? b.audio : '';
       if (!audio && turns.at(-1)?.role !== 'user') return send(res, 400, { error: 'Напишите вопрос' });
+      // after a removal the page asks for fresh facts: the codes move when a child is gone
+      if (b.fresh === true) factsAt = 0;
       if (Date.now() - factsAt > 60_000) {
         const r = await fetch(APP + '/api/calls-hook?facts=1', { headers: { 'x-namuna-calls': SECRET }, signal: AbortSignal.timeout(30_000) });
         if (!r.ok) return send(res, 502, { error: 'Не удалось собрать сводку сада' });
-        const j = await r.json(); factsText = String(j.text ?? ''); factsNames = j.names && typeof j.names === 'object' ? j.names : {}; factsAt = Date.now();
+        const j = await r.json(); factsText = String(j.text ?? ''); factsNames = j.names && typeof j.names === 'object' ? j.names : {}; factsIds = j.ids && typeof j.ids === 'object' ? j.ids : {}; factsAt = Date.now();
       }
       const lang = b.lang === 'ru' ? 'ru' : 'uz', voice = b.voice === true;
       // the AI sees codes only: names typed by the head (and the names in earlier answers) go as codes, the answer comes back with names
       const r = await advise(key, { lang, facts: factsText, turns: turns.map((t) => ({ ...t, text: codesIn(t.text, factsNames) })), audio, mime: 'audio/wav', voice });
       if (!r.ok) return send(res, r.status === 400 ? 400 : 502, { error: r.error });
       store.spend(ADVISE_MODEL, r.tin, r.tout, tokensCost(ADVISE_MODEL, r.tin, r.tout));
-      return send(res, 200, { heard: namesIn(r.heard, factsNames), answer: namesIn(r.answer, factsNames) });
+      // a child to remove goes to the page as its card id + name; the page asks the owner and removes through its own owner-only action
+      const remove = r.remove && factsIds[r.remove] ? { id: factsIds[r.remove], name: factsNames[r.remove] || r.remove, confirmed: r.confirmed } : undefined;
+      return send(res, 200, { heard: namesIn(r.heard, factsNames), answer: namesIn(r.answer, factsNames), remove });
     }
     if (get && p === 'settings') return send(res, 200, publicSettings());
     if (!get && p === 'settings') { await saveSettings(await json()); return send(res, 200, publicSettings()); }
