@@ -156,3 +156,14 @@ export function mergeSplit<T extends Row>(lines: T[]): (T & {parts: Record<strin
   }
   return out;
 }
+
+// Every payment of each child, the newest first, a payment made in parts (cash + card) as one row with its parts by payment type
+// (the user, 24.12: a parent pays half three days ago and half today — the cashier must see the earlier payments and their type).
+export function paymentsByChild(s: State) {
+  const pays = s.ledger.filter(l => l.childId && l.type === 'payment' && !l.void).slice().sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  const out = new Map<string, (Row & {parts: Record<string, number>})[]>();
+  for (const p of mergeSplit(pays)) { const id = String(p.childId); (out.get(id) ?? out.set(id, []).get(id)!).push(p); }
+  return out;
+}
+// Is this merged payment row the same payment as that line (the same id, or one part of the same split payment)?
+export const samePayment = (a: Row, b: Row) => a.id === b.id || Boolean(a.split && a.split === b.split);

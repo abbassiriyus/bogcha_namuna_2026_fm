@@ -3,7 +3,8 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useInterface } from '../lib/language';
-import { balance, type Row, type State } from '../lib/model';
+import { balance, paymentMethodLabel, type Row, type State } from '../lib/model';
+import { mergeSplit } from '../lib/cash-sheet';
 import { groupDigits } from '../lib/money-input';
 
 // Choosing a child among hundreds in one step (the user, 18.12: «to'lov kiritish oddiyroq bo'lishi kerak, kirita olishmayapti»):
@@ -12,9 +13,11 @@ import { groupDigits } from '../lib/money-input';
 // Nothing is chosen by itself, so a payment never lands on a child nobody picked.
 // The group buttons came back on 22.12 (the user: «gruppani o'ziga kirganida bor bolalar chiqib kelardi»): a group shows
 // all its children at once; the last group is kept on this computer for the next payment.
+// The chosen child shows its last payments with the date and the payment type (the user, 24.12: a parent pays half one day and half
+// three days later — the cashier must see what was already paid and how), so the same money is not taken twice.
 const GROUP_KEY = 'namuna-pay-group';
 export function ChildPickerField({s, value, onChange, fill}: {s: State; value?: string; onChange?: (id: string) => void; fill?: boolean}) {
-  const {tr, money} = useInterface();
+  const {tr, money, language} = useInterface();
   const id = useId();
   const [query, setQuery] = useState('');
   const [group, setGroupState] = useState('');
@@ -38,6 +41,9 @@ export function ChildPickerField({s, value, onChange, fill}: {s: State; value?: 
   }, [s.children, query, group]);
   const pick = (next: string) => { setChosen(next); setQuery(''); onChange?.(next); };
   const child = s.children.find(c => c.id === chosen);
+  const pays = useMemo(() => !chosen ? [] : mergeSplit(s.ledger.filter(l => l.childId === chosen && l.type === 'payment' && !l.void).slice()
+    .sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, 5), [s.ledger, chosen]);
+  const dmy = (d: string) => d.split('-').reverse().join('.');
   const owed = child ? balance(s, child.id) : 0, fee = child ? (Number(child.fee) || 0) - (Number(child.discount) || 0) : 0;
   const put = (e: React.MouseEvent<HTMLButtonElement>, v: number) => {
     const input = e.currentTarget.form?.elements.namedItem('amount');
@@ -54,6 +60,11 @@ export function ChildPickerField({s, value, onChange, fill}: {s: State; value?: 
         {owed > 0 && <button type="button" className="chip" onClick={e => put(e, owed)}>{tr('Весь долг')}: {money(owed)}</button>}
         {fee > 0 && <button type="button" className="chip" onClick={e => put(e, fee)}>{tr('Плата за сад')}: {money(fee)}</button>}
       </div>}
+      <div className="childpays">
+        <small>{tr('Последние оплаты')}</small>
+        {pays.length ? pays.map(p => <span key={p.id}><b>{dmy(p.date)}</b>{Object.keys(p.parts).filter(m => p.parts[m]).map(m => <em key={m}>{money(p.parts[m])} · {paymentMethodLabel(m, language) || '—'}</em>)}{Object.keys(p.parts).filter(m => p.parts[m]).length > 1 && <strong>= {money(p.amount)}</strong>}</span>)
+          : <span className="muted">{tr('оплат не было')}</span>}
+      </div>
     </div> : <>
       <div className="groupchips" role="group" aria-label={tr('Группа')}>
         <button type="button" className={'chip' + (group ? '' : ' on')} aria-pressed={!group} onClick={() => setGroup('')}>{tr('Все группы')}</button>

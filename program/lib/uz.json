@@ -1261,5 +1261,8 @@
   "по лицевым счетам": "shaxsiy hisoblar bo‘yicha",
   "Должников нет — все оплатили": "Qarzdorlar yo‘q — hamma to‘lagan",
   "Оплат нет": "To‘lov yo‘q",
-  "Отметок посещаемости": "Davomat belgilari"
+  "Отметок посещаемости": "Davomat belgilari",
+  "Оплаты в этом месяце": "Shu oydagi to‘lovlar",
+  "Ещё оплаты в этом месяце": "Shu oyda yana to‘lagan",
+  "Последние оплаты": "Oxirgi to‘lovlar"
 }

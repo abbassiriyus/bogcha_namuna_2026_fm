@@ -4,12 +4,14 @@
 // per group, what each child is to pay by the days they came, what they paid by each payment method, the debt or the overpayment.
 // «Должники» (the user, 24.12: «kassada qarzdorlar bormi yo'qmi ko'rish … to'lov qilish kerak bo'lganlar ko'rinishi kerak»): every child
 // whose account is in debt today, the largest first, with the parent's telephone and «Принять оплату» — for the cashier too.
+// A payment made on several days (half three days ago, half today — the user, 24.12) shows the child's other payments of that month
+// with their payment type under the row; «Операции» and «По дням» filter by group too.
 // Every view downloads as an Excel file (.xlsx) or opens as a page to print / save as PDF.
 import {useMemo, useState} from 'react';
 import {Download, FileText, Minus, Plus, Search, Trash2, Wallet} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import {balance, paymentMethodLabel, paymentStreams, type Row, type State} from '../lib/model';
-import {cashFlow, cashLines, childrenSheet, mergeSplit, methodColumns, paidColumns, periods, sumRows, type FlowLine, type PeriodName, type SheetGroup, type SheetRow} from '../lib/cash-sheet';
+import {cashFlow, cashLines, childrenSheet, mergeSplit, methodColumns, paidColumns, paymentsByChild, periods, samePayment, sumRows, type FlowLine, type PeriodName, type SheetGroup, type SheetRow} from '../lib/cash-sheet';
 import {docHtml, docXlsx, type Doc, type DocBlock, type DocValue} from '../lib/table-doc';
 
 type View = 'ops' | 'days' | 'debt' | 'sheet';
@@ -70,7 +72,8 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
   const takers = [...new Set(lines.map(l => l.taker))];
   const methods = methodColumns(s, lines).filter(m => lines.some(l => l.methodKey === m));
   const kinds = [...new Set(lines.filter(l => l.dir === 'out').map(l => String(l.category || operationName[l.type])))];
-  const shown = lines.filter(l => (!dir || l.dir === dir) && (!who || l.taker === who) && (!method || l.methodKey === method)
+  const inGroup = (l: Row) => !group || Boolean(l.childId) && child(String(l.childId))?.groupId === group;
+  const shown = lines.filter(l => inGroup(l) && (!dir || l.dir === dir) && (!who || l.taker === who) && (!method || l.methodKey === method)
     && (!kind || l.dir === 'out' && String(l.category || operationName[l.type]) === kind)
     && (!q || [whatOf(l), l.note, l.category].some(v => String(v ?? '').toLowerCase().includes(q))));
   const flow = cashFlow(shown);
@@ -91,6 +94,13 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
     return [...m.values()].sort((a, b) => order(a.id) - order(b.id));
   })();
 
+  // ---- each child's payments (all time), to show the earlier ones of the month with their type ----
+  const paysOf = useMemo(() => paymentsByChild(s), [s]);
+  const partsText = (p: Row & {parts: Record<string, number>}) => { const k = Object.keys(p.parts).filter(m => p.parts[m]);
+    return k.length > 1 ? k.map(m => money(p.parts[m]) + ' ' + label(m)).join(' + ') : money(p.amount) + ' · ' + label(k[0] ?? ''); };
+  const payText = (p: Row & {parts: Record<string, number>}) => dmy(p.date) + ' — ' + partsText(p);
+  const sameMonthOthers = (l: Row) => l.type !== 'payment' || !l.childId ? [] : (paysOf.get(String(l.childId)) ?? []).filter(p => p.date.slice(0, 7) === l.date.slice(0, 7) && !samePayment(p, l));
+
   // ---- by day ----
   const dayMethods = methodColumns(s, shown).filter(m => paymentStreams.includes(m) || shown.some(l => l.methodKey === m));
 
@@ -105,15 +115,15 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
 
   // ---- debtors: the account today (charges by the days came, or the month), whatever the period chosen ----
   const debtors = useMemo(() => {
-    const lastPay = new Map<string, Row>();
-    for (const l of s.ledger) if (l.childId && l.type === 'payment' && !l.void && (!lastPay.has(l.childId) || lastPay.get(l.childId)!.date <= l.date)) lastPay.set(l.childId, l);
-    return s.children.map(c => ({c, debt: balance(s, c.id), last: lastPay.get(c.id), group: s.groups.find(g => g.id === c.groupId)?.name || tr('Без группы')}))
+    const month = today.slice(0, 7);
+    return s.children.map(c => { const all = paysOf.get(String(c.id)) ?? [], now = all.filter(p => p.date.slice(0, 7) === month);
+      return {c, debt: balance(s, c.id), pays: now.length ? now : all.slice(0, 1), group: s.groups.find(g => g.id === c.groupId)?.name || tr('Без группы')}; })
       .filter(x => x.debt > 0).sort((a, b) => b.debt - a.debt);
-  }, [s, tr]);
+  }, [s, tr, paysOf, today]);
   const debtShown = debtors.filter(x => (!group || x.c.groupId === group) && (!q || [x.c.name, x.c.parent, x.c.phone].some(v => String(v ?? '').toLowerCase().includes(q))));
   const debtSum = debtShown.reduce((v, x) => v + x.debt, 0);
   const debtGroups = s.groups.filter(g => debtors.some(x => x.c.groupId === g.id));
-  const lastText = (l?: Row) => l ? dmy(l.date) + ' · ' + money(l.amount) : tr('оплат не было');
+  const lastText = (pays: (Row & {parts: Record<string, number>})[]) => pays.length ? pays.map(payText).join('; ') : tr('оплат не было');
 
   // ---- what goes to Excel and PDF ----
   const sheetHead = () => [
@@ -146,8 +156,8 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
     if (view === 'debt') return {
       title: name + ' — ' + tr('Должники'), sub: tr('Долг по лицевому счёту на') + ' ' + dmy(today) + ' · ' + debtShown.length + ' ' + tr('детей'),
       blocks: [{sheet: tr('Должники'), widths: [5, 30, 18, 24, 18, 22, 15],
-        head: [[{text: '№'}, {text: tr('Ребёнок')}, {text: tr('Группа')}, {text: tr('Родитель')}, {text: tr('Телефон')}, {text: tr('Последняя оплата')}, {text: tr('Долг, сум')}]],
-        rows: debtShown.map((x, i) => [i + 1, String(x.c.name) + (x.c.status && x.c.status !== 'Посещает' ? ' (' + tr(x.c.status) + ')' : ''), x.group, String(x.c.parent ?? ''), String(x.c.phone ?? ''), lastText(x.last), x.debt]),
+        head: [[{text: '№'}, {text: tr('Ребёнок')}, {text: tr('Группа')}, {text: tr('Родитель')}, {text: tr('Телефон')}, {text: tr('Оплаты в этом месяце')}, {text: tr('Долг, сум')}]],
+        rows: debtShown.map((x, i) => [i + 1, String(x.c.name) + (x.c.status && x.c.status !== 'Посещает' ? ' (' + tr(x.c.status) + ')' : ''), x.group, String(x.c.parent ?? ''), String(x.c.phone ?? ''), lastText(x.pays), x.debt]),
         total: ['', tr('Итого'), '', '', '', debtShown.length + ' ' + tr('детей'), debtSum]}],
     };
     if (view === 'days') return {
@@ -212,6 +222,7 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
       <div className="toolbar reporttools">
         {view === 'debt' && <select aria-label={tr('Группа')} value={group} onChange={e => setGroup(e.target.value)}><option value="">{tr('Все группы')}</option>{debtGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>}
         {view !== 'sheet' && view !== 'debt' && <>
+          <select aria-label={tr('Группа')} value={group} onChange={e => setGroup(e.target.value)}><option value="">{tr('Все группы')}</option>{s.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
           <select aria-label={tr('Приход или расход')} value={dir} onChange={e => setDir(e.target.value as '' | 'in' | 'out')}><option value="">{tr('Приход и расход')}</option><option value="in">{tr('Только приход')}</option><option value="out">{tr('Только расход')}</option></select>
           <select aria-label={tr('Кто записал')} value={who} onChange={e => setWho(e.target.value)}><option value="">{tr('Все кассиры')}</option>{takers.map(t => <option key={t} value={t}>{tr(takerName(s, t))}</option>)}</select>
           <select aria-label={tr('Тип оплаты')} value={method} onChange={e => setMethod(e.target.value)}><option value="">{tr('Все типы оплаты')}</option>{methods.map(m => <option key={m} value={m}>{label(m)}</option>)}</select>
@@ -224,12 +235,12 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
         <div className="search"><Search size={17}/><input placeholder={tr(view === 'sheet' ? 'Имя ребёнка' : view === 'debt' ? 'Имя ребёнка, родитель или телефон' : 'Имя, вид расхода или комментарий')} value={query} onChange={e => setQuery(e.target.value)}/></div>
       </div>
 
-      {view === 'debt' && <div className="tablewrap"><table className="debtors"><thead><tr><th>{tr('Ребёнок')}</th><th>{tr('Группа')}</th><th>{tr('Родитель')}</th><th>{tr('Телефон')}</th><th>{tr('Последняя оплата')}</th><th>{tr('Долг, сум')}</th>{canTake && onPayChild && <th></th>}</tr></thead>
+      {view === 'debt' && <div className="tablewrap"><table className="debtors"><thead><tr><th>{tr('Ребёнок')}</th><th>{tr('Группа')}</th><th>{tr('Родитель')}</th><th>{tr('Телефон')}</th><th>{tr('Оплаты в этом месяце')}</th><th>{tr('Долг, сум')}</th>{canTake && onPayChild && <th></th>}</tr></thead>
         <tbody>{debtShown.length === 0 ? <tr><td colSpan={7} className="empty">{tr(debtors.length ? 'Никого не найдено' : 'Должников нет — все оплатили')}</td></tr> : <>
           {debtShown.map(x => <tr key={x.c.id}>
             <td>{onChild ? <button type="button" className="linklike" onClick={() => onChild(x.c)}>{x.c.name}</button> : x.c.name}{x.c.status && x.c.status !== 'Посещает' && <small className="muted"> · {tr(x.c.status)}</small>}</td>
             <td>{x.group}</td><td>{x.c.parent || '—'}</td><td>{x.c.phone ? <a href={'tel:' + String(x.c.phone).replace(/[^+\d]/g, '')}>{x.c.phone}</a> : '—'}</td>
-            <td>{lastText(x.last)}</td><td className="numeric"><strong className="debttext">{money(x.debt)}</strong></td>
+            <td>{x.pays.length ? x.pays.map(p => <small key={p.id} className="paidline">{payText(p)}</small>) : <small className="muted">{tr('оплат не было')}</small>}</td><td className="numeric"><strong className="debttext">{money(x.debt)}</strong></td>
             {canTake && onPayChild && <td><button type="button" className="primary small" onClick={() => onPayChild(x.c.id)}>{tr('Принять оплату')}</button></td>}
           </tr>)}
           <tr className="totalrow"><td>{tr('Итого')}: {debtShown.length} {tr('детей')}</td><td></td><td></td><td></td><td></td><td className="numeric">{money(debtSum)}</td>{canTake && onPayChild && <td></td>}</tr></>}</tbody></table></div>}
@@ -242,7 +253,8 @@ export function CashDesk({s, today, canTake, canSpend, sheet, onPay, onSpend, on
           <tbody>{mergeSplit(shown).map(l => { const c = l.childId ? child(l.childId) : undefined; return <tr key={l.id}>
             <td>{dmy(l.date)}</td>
             <td>{c && onChild ? <button className="textbtn" type="button" onClick={() => onChild(c)}><strong>{c.name}</strong></button> : <strong>{whatOf(l)}</strong>}
-              <small>{tr(operationName[l.type] ?? l.type)}</small></td>
+              <small>{tr(operationName[l.type] ?? l.type)}</small>
+              {sameMonthOthers(l).length > 0 && <small className="paidbefore">{tr('Ещё оплаты в этом месяце')}: {sameMonthOthers(l).map(payText).join('; ')}</small>}</td>
             {dayMethods.map(m => <td key={m} className={'numeric ' + (l.dir === 'out' ? 'debttext' : 'goodtext')}>{l.parts[m] ? (l.dir === 'out' ? '−' : '+') + money(l.parts[m]) : ''}</td>)}
             <td className={'numeric ' + (l.dir === 'out' ? 'debttext' : 'goodtext')}><strong>{l.dir === 'out' ? '−' : '+'}{money(l.amount)}</strong></td>
             <td>{tr(takerName(s, l.taker))}</td><td><small>{l.note}</small></td>{onVoid && <td><button type="button" className="iconbtn dangerbtn" title={tr('Удалить операцию')} aria-label={tr('Удалить операцию')} onClick={() => onVoid(l)}><Trash2 size={15}/></button></td>}</tr>; })}
