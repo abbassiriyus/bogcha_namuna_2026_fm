@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useMemo,useState} from 'react';
-import {BookUser,CalendarDays,ChartNoAxesColumn,Check,ChevronLeft,ChevronRight,ClipboardList,Clock3,Columns3,Gauge,History,Inbox,Phone,Plus,Search,Settings2,Sprout,Users,type LucideIcon} from 'lucide-react';
+import {BookUser,CalendarDays,ChartNoAxesColumn,Check,ChevronLeft,ChevronRight,ClipboardList,Clock3,Columns3,Gauge,History,Inbox,Phone,Plus,Search,Settings2,Sprout,Target,Users,type LucideIcon} from 'lucide-react';
 import {useInterface} from '../lib/language';
 import {paymentMethodLabel,type State} from '../lib/model';
 import {mayRead,mayWrite,type Viewer} from '../lib/roles';
@@ -8,10 +8,11 @@ import {activeStage,blankCrm,directory,firstPayment,localNow,nextTask,normalizeP
 import {SalesDialog,SalesForm,type SalesAction,type SalesFormSpec} from './crm-forms';
 import {SalesReport} from './crm-report';
 import {TrialStats} from './trial-stats';
+import {Rnp} from './rnp';
 import {CallCard,ScoreMark} from './calls';
 import {callText} from '../lib/calls-text';
 import {Contacts,CrmMenu,DealBoard,Desk,Events,Head,Seg,Staff,TaskBoard,leadFacts,type Ctx} from './crm-views';
-type Tab='desk'|'board'|'tasks'|'contacts'|'calendar'|'report'|'trials'|'staff'|'events';
+type Tab='desk'|'board'|'tasks'|'contacts'|'calendar'|'report'|'trials'|'rnp'|'staff'|'events';
 type Props={s:State;viewer:Viewer;act:SalesAction;busy:boolean;/** a lead to show at once (opened from a call) */focus?:string;/** opens the calls of the audio analytics section, when the viewer may see it */toCalls?:()=>void;/** the section to open first (the bell leads to «Задачи») */section?:string};
 export function SalesDesk({s,viewer,act,busy,focus,toCalls,section}:Props){
  const {tr,locale,money,language}=useInterface(),c=s.crm??blankCrm(),admin=viewer.kind==='admin',read=(k:string)=>mayRead(viewer,k),write=(k:string)=>mayWrite(viewer,k);
@@ -56,7 +57,7 @@ export function SalesDesk({s,viewer,act,busy,focus,toCalls,section}:Props){
  const weekStart=shiftDay(date,-((new Date(date+'T12:00Z').getUTCDay()+6)%7)),week=Array.from({length:7},(_,i)=>shiftDay(weekStart,i));
  const late=allTasks.filter(t=>t.due<now).length,active=owned.filter(l=>activeStage(l.stage)),month=day.slice(0,7);
  const menu=([['desk','Рабочий стол',Gauge,'green',sales],['board','Сделки',Columns3,'red',sales],['tasks','Задачи',ClipboardList,'violet',sales,late],['contacts','Контакты',BookUser,'teal',sales],['calendar','Календарь визитов',CalendarDays,'blue',calendar],
-  ['report','Отчёт',ChartNoAxesColumn,'red',analysis],['trials','Пробные дни',Sprout,'green',analysis],['staff','Сотрудники',Users,'amber',admin],['events','События',History,'blue',sales],['calls','Звонки',Phone,'green',Boolean(toCalls)]] as [string,string,LucideIcon,string,boolean,number?][]).filter(m=>m[4]).map(([id,label,icon,tone,,badge])=>({id,label,icon,tone,badge}));
+  ['report','Отчёт',ChartNoAxesColumn,'red',analysis],['trials','Пробные дни',Sprout,'green',analysis],['rnp','RNP',Target,'violet',analysis],['staff','Сотрудники',Users,'amber',admin],['events','События',History,'blue',sales],['calls','Звонки',Phone,'green',Boolean(toCalls)]] as [string,string,LucideIcon,string,boolean,number?][]).filter(m=>m[4]).map(([id,label,icon,tone,,badge])=>({id,label,icon,tone,badge}));
  const selected=menu.some(m=>m.id===tab)?tab:menu[0]?.id,pick=(id:string)=>id==='calls'?toCalls?.():tabSet(id as Tab);
  const x:Ctx={s,c,now,me,admin,owned,tasks:allTasks,visits:allVisits,people,busy,name,gn,stamp,open:showLead,canEdit};
  const wonOn=(d:string)=>owned.filter(l=>l.stage==='won'&&l.enrolledAt?.startsWith(d)).length,wonMonth=owned.filter(l=>l.stage==='won'&&l.enrolledAt?.startsWith(month));
@@ -87,6 +88,7 @@ export function SalesDesk({s,viewer,act,busy,focus,toCalls,section}:Props){
  <div className="crm-week-strip">{week.map(d=><button key={d} aria-pressed={d===date} onClick={()=>setDate(d)}><small>{tr(['Вс','Пн','Вт','Ср','Чт','Пт','Сб'][new Date(d+'T12:00Z').getUTCDay()])}</small><strong>{Number(d.slice(-2))}</strong><span>{allVisits.filter(v=>v.date===d&&!['moved','cancelled'].includes(v.status)).length}</span></button>)}</div>
  {allVisits.filter(v=>v.date===date).sort((a,b)=>a.time.localeCompare(b.time)).map(visitRow)}{!allVisits.some(v=>v.date===date)&&<div className="crm-empty"><CalendarDays size={26}/>{tr('На этот день визитов нет')}</div>}</section>}
  {selected==='trials'&&<TrialStats s={s} openLead={showLead}/>}
+ {selected==='rnp'&&<Rnp/>}
  {selected==='report'&&<SalesReport s={s} finance={read('finance')} openLead={showLead}/>}
  {lead&&!form&&!call&&<SalesDialog title={lead.name||lead.parent||tr('Заявка')} onClose={()=>setDetail('')} wide><div className="crm-detail"><div className="crm-detail-top"><span className={'crm-stage-label st-'+lead.stage}>{tr(stageNames[lead.stage])}</span><span>{tr(lead.source)}</span>{lead.stage==='won'&&<strong>{tr(paidDate(s,lead.id)?'Первая оплата получена':'Ожидается первая оплата')}</strong>}</div>
  <dl>{[['Родитель',lead.parent],['Телефон',lead.phone],['Контакт в мессенджере',lead.messenger],['Ответственный',name(lead.owner)],['Группа',gn(lead.groupId)],['Возраст ребёнка',lead.age||lead.birth],['Желаемая дата начала',lead.desired],['Дата обращения',stamp(lead.created)],['Решение семьи',tr(lead.decision||'')],['Причина отказа',tr(lead.lostReason||'')]].filter(a=>a[1]).map(([key,value])=><div key={key}><dt>{tr(key)}</dt><dd>{key==='Телефон'?<a className="tb-phone" href={'tel:'+value}>{value}</a>:value}</dd></div>)}</dl>

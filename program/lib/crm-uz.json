@@ -484,5 +484,18 @@
   "воспитатель не указан": "tarbiyachi ko‘rsatilmagan",
   "остались": "qoldi",
   "В этот период пробных не было": "Bu davrda sinov bo‘lmadi",
-  "пробные дни": "sinov kunlari"
+  "пробные дни": "sinov kunlari",
+  "реклама → заявки → визиты → зачисления, по каналам и по дням": "reklama → arizalar → tashriflar → qabul, kanallar va kunlar bo‘yicha",
+  "Показать": "Ko‘rsatish",
+  "все каналы": "barcha kanallar",
+  "Все отчёты сразу": "Barcha hisobotlar birdaniga",
+  "Тестовые данные": "Test ma’lumotlar",
+  "Цифры придуманы для примера. Когда включится таргет, здесь будут заявки CRM и введённый бюджет.": "Raqamlar namuna uchun o‘ylab topilgan. Target yoqilganda bu yerda CRM arizalari va kiritilgan byudjet bo‘ladi.",
+  "Этот месяц ещё не начался": "Bu oy hali boshlanmagan",
+  "план": "reja",
+  "Жёлтые ячейки плана вводятся (бюджет, заявки, доли переходов, средний чек), серые — считаются из них. Prognoz — факт, растянутый на весь месяц.": "Rejaning sariq kataklari kiritiladi (byudjet, lidlar, o‘tish foizlari, o‘rtacha chek), kulranglari ulardan hisoblanadi. Prognoz — faktning butun oyga cho‘zilgani.",
+  "План": "Reja",
+  "каналов": "kanal",
+  "План вводится": "Reja kiritiladi",
+  "План считается из введённых строк": "Reja kiritilgan qatorlardan hisoblanadi"
 }

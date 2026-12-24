@@ -245,3 +245,38 @@ table.debtors a{color:inherit;text-decoration:none;white-space:nowrap}
 .childpays>span strong{color:#131f58}
 small.paidbefore{display:block;margin-top:2px;color:#8a5a00;font-size:12px}
 table.debtors small.paidline{display:block;white-space:nowrap}
+
+/* RNP (components/rnp.tsx): the advertising funnel table after FMS smm/rnp — one table per channel, days sideways
+   inside its own box (the page itself never scrolls sideways), plan cells typed = yellow, counted = grey italic. */
+.rnp .rnp-month{display:flex;align-items:center;gap:4px}.rnp .rnp-month b{min-width:118px;text-align:center;font-size:13px;text-transform:capitalize}
+.rnp .rnp-month button{min-height:32px;padding:5px 8px}
+.rnp-pick{display:flex;align-items:center;gap:6px;font-size:12px;color:#5b6781}.rnp-pick select{min-height:34px;padding:5px 10px}
+.rnp-test{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:999px;background:#fff6db;color:#8a6400;font-size:11.5px;font-weight:700;border:1px solid #f3dea0;cursor:help}
+.rnp-tiles{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.rnp-tiles article{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0}
+.rnp-tiles small{display:block;font-size:11.5px;color:#5b6781;font-weight:600}.rnp-tiles strong{display:block;font-size:21px;letter-spacing:-.4px;margin:2px 0 6px;white-space:nowrap}
+.rnp-tiles i{display:block;height:5px;border-radius:5px;background:#eef1f7;overflow:hidden}.rnp-tiles u{display:block;height:100%;background:#8f99b3;border-radius:5px}
+.rnp-tiles .good u{background:#0b9a55}.rnp-tiles .mid u{background:#e3a008}.rnp-tiles .bad u{background:#d64545}
+.rnp-tiles span{display:block;font-size:11px;color:#75809b;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rnp-funnel{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px;margin-bottom:12px}
+.rnp-funnel>div{display:flex;align-items:center;flex:1;min-width:120px}.rnp-funnel span{flex:1;display:flex;flex-direction:column;align-items:center;background:#f3f1fd;border-radius:9px;padding:6px 4px}
+.rnp-funnel>div:nth-child(2) span{background:#e9edfc}.rnp-funnel>div:nth-child(3) span{background:#e1f1fb}.rnp-funnel>div:nth-child(4) span{background:#dff4ec}.rnp-funnel>div:nth-child(5) span{background:#d2efdf}
+.rnp-funnel small{font-size:11px;color:#5b6781;font-weight:600}.rnp-funnel b{font-size:18px}.rnp-funnel em{font-style:normal;font-size:11.5px;font-weight:700;color:#5a3fd0;padding:0 6px}
+.rnp-block{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 0 0;margin-bottom:12px;min-width:0}
+.rnp-block h3{font-size:14px;padding:0 12px 8px}.rnp-block h3 small{font-weight:500;color:#75809b;font-size:12px}
+.rnp-wrap{overflow-x:auto;max-width:100%}
+.rnp-table{border-collapse:separate;border-spacing:0;width:max-content;min-width:100%;font-size:12.5px}
+.rnp-table th,.rnp-table td{padding:5px 8px;border-bottom:1px solid #eef1f6;text-align:right;color:var(--brand-navy);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rnp-table thead th{position:sticky;top:0;z-index:1;background:#f6f8fc;font-size:11.5px;color:#5b6781;font-weight:700;text-align:center;border-top:1px solid #eef1f6}
+.rnp-table thead th small{display:block;font-size:10px;font-weight:500;color:#8b94ab}
+.rnp-table .rnp-name{position:sticky;left:0;z-index:2;background:#fff;text-align:left;font-weight:600;min-width:230px;box-shadow:1px 0 0 #e7eaf3}
+.rnp-table thead .rnp-name{background:#f6f8fc;z-index:3}
+.rnp-table td.plan{min-width:72px}.rnp-table td.typed{background:#fff8d6}.rnp-table td.calc{color:#7c859d;font-style:italic;background:#fafbfd}
+.rnp-table td.fact{font-weight:800;background:#f4f6ff}.rnp-table td.prog{color:#4b5675}
+.rnp-table td.done{font-weight:700;min-width:52px}.rnp-table td.done.good{color:#0b7a45;background:#e8f7ef}.rnp-table td.done.mid{color:#8a5a00;background:#fff3d9}.rnp-table td.done.bad{color:#b42335;background:#fdecee}
+.rnp-table td.future{background:#fbfbfd}.rnp-table .sun{background:#fbf6f6}.rnp-table th.today,.rnp-table td.today{box-shadow:inset 0 0 0 1px #a99cf0}
+.rnp-table tbody th{text-transform:none;letter-spacing:0;font-size:12.5px;padding:5px 10px}
+.rnp-table tbody tr:hover td,.rnp-table tbody tr:hover th{background:#f3f5fb}
+.rnp-table tr.u-pct th.rnp-name,.rnp-table tr.u-usd th.rnp-name{font-weight:500;color:#4b5675}
+@media (max-width:1300px){.rnp-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:700px){.rnp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rnp-table .rnp-name{min-width:160px;white-space:normal}.rnp-funnel>div{min-width:45%}}
