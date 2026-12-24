@@ -1,12 +1,13 @@
 import type { AccessBook, MonthlySummary } from './roles';
 import { kpiItem, kpiMax } from './kpi.ts';
+import { PLAN_KEYS, RNP_CHANNEL_IDS } from './rnp.ts';
 export type Row = Record<string, any>;
 export const attendanceStatuses = ['Не отмечен', 'Присутствует', 'Пробный день', 'Болезнь', 'По заявлению', 'Нет причины'] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
 // monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
 type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
-export type State = {crm?:import("./crm-data").Crm;kpi?:Record<string,Record<string,Record<string,number>>>;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[]};
+export type State = {crm?:import("./crm-data").Crm;kpi?:Record<string,Record<string,Record<string,number>>>;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[],/** RNP plans typed by month → channel → key (lib/rnp.ts PLAN_KEYS) */rnpPlans?:Record<string,Record<string,Record<string,number>>>};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
@@ -550,6 +551,15 @@ export function reduce(input:State, action:Row, actor:string):State {
   requireThat(Number.isFinite(p.price)&&p.price>=0&&str(p.note,1000),'Проверьте цену');if(p.kind==='out')requireThat(stockBalance(s,p.productId)>=p.qty,'Недостаточный остаток');s.stock.push({...p,id});
  }else if(type==='close'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');s.closed=s.closed.includes(p.month)?s.closed.filter(m=>m!==p.month):[...s.closed,p.month];
+ }else if(type==='rnpPlan'){
+  // a plan figure of one RNP channel and month (lib/rnp.ts): budget, leads, shares of the funnel, check; empty = back to the default
+  requireThat(typeof p.month==='string'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p.month),'Проверьте месяц');
+  requireThat(RNP_CHANNEL_IDS.includes(p.block),'Канал не найден');
+  const spec=PLAN_KEYS.find(k=>k.key===p.key);requireThat(Boolean(spec),'Показатель не найден');
+  s.rnpPlans??={};const m=(s.rnpPlans[p.month]??={}),one=(m[p.block]??={});
+  if(p.value===null||p.value===undefined||p.value==='')delete one[spec!.key];
+  else{const v=Number(String(p.value).replace(/\s/g,'').replace(',','.'));requireThat(Number.isFinite(v)&&v>=0&&v<=spec!.max,'Проверьте значение: от 0 до '+spec!.max);one[spec!.key]=Math.round(v*100)/100;}
+  if(!Object.keys(one).length)delete m[p.block];if(!Object.keys(m).length)delete s.rnpPlans[p.month];
  }else if(type==='settings'){
   requireThat(str(p.name)&&p.name.trim()&&str(p.phone)&&str(p.address,500),'Проверьте настройки');const {billing:_ignored,billingDays:_days,...fields}=p;s.settings={...s.settings,...fields};
  }else throw new Error('Неизвестное действие');

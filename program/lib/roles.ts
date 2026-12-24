@@ -105,6 +105,8 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'health': section='health'; break;
     case 'staffTime': section='staff'; break;
     case 'kpi': section='staff'; break;
+    // the RNP plan: whoever may edit the funnel analytics (the owner always)
+    case 'rnpPlan': section='crmReports'; break;
     case 'stock': section=productSection(state.products.find(p=>p.id===payload.productId)); break;
   }
   return Boolean(section && mayWrite(viewer,section));

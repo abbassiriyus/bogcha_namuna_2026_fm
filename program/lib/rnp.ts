@@ -9,7 +9,15 @@
 export type Figures = { budget: number; leads: number; called: number; qual: number; booked: number; came: number; won: number; sales: number };
 /** what is typed as the plan of a channel; the rest of the plan is counted from it (as FMS lib/rnp-plan.ts) */
 export type Plan = { budget: number; leads: number; lq: number; qb: number; bv: number; vw: number; check: number };
-export type Block = { id: string; name: string; source: string; plan: Plan; days: Figures[] };
+export type Block = { id: string; name: string; source: string; plan: Plan; /** plan keys typed by the head for this month */typed: string[]; days: Figures[] };
+/** the plan cells a person types (action «rnpPlan» in lib/model.ts), with the row they stand in and the largest value */
+export const PLAN_KEYS: { key: keyof Plan; row: string; max: number }[] = [
+  { key: 'budget', row: 'budget', max: 1_000_000 }, { key: 'leads', row: 'leads', max: 100_000 },
+  { key: 'lq', row: 'lq', max: 100 }, { key: 'qb', row: 'qb', max: 100 }, { key: 'bv', row: 'bv', max: 100 }, { key: 'vw', row: 'vw', max: 100 },
+  { key: 'check', row: 'check', max: 1_000_000_000 },
+];
+/** typed plans: month → channel → key → value */
+export type TypedPlans = Record<string, Record<string, Record<string, number>>>;
 export type RnpMonth = { month: string; dayN: number; gone: number; rate: number; test: boolean; blocks: Block[] };
 
 export const zero = (): Figures => ({ budget: 0, leads: 0, called: 0, qual: 0, booked: 0, came: 0, won: 0, sales: 0 });
@@ -65,6 +73,7 @@ export function done(row: Row, fact: number | null, plan: number | null) {
 
 // ---- test data ------------------------------------------------------------------------------------------------
 
+export const RNP_CHANNEL_IDS = ['ig', 'fb', 'direct', 'tg', 'site', 'ref'];
 const CHANNELS: { id: string; name: string; source: string; plan: Plan; paid: boolean; lead: number }[] = [
   { id: 'ig', name: 'Instagram (target)', source: 'Instagram', paid: true, lead: 5.2, plan: { budget: 900, leads: 170, lq: 45, qb: 55, bv: 75, vw: 45, check: 2_600_000 } },
   { id: 'fb', name: 'Facebook (target)', source: 'Реклама', paid: true, lead: 2.4, plan: { budget: 400, leads: 80, lq: 40, qb: 50, bv: 70, vw: 40, check: 2_600_000 } },
@@ -81,7 +90,7 @@ function seeded(text: string) {
 const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
 
 /** the test month: past months whole, the running month up to yesterday (today is not over), future months empty */
-export function sampleMonth(month: string, today: string, rate = 12_800): RnpMonth {
+export function sampleMonth(month: string, today: string, typed: TypedPlans = {}, rate = 12_800): RnpMonth {
   const dayN = daysIn(month), ym = today.slice(0, 7);
   const gone = month < ym ? dayN : month > ym ? 0 : Number(today.slice(8, 10)) - 1;
   const blocks = CHANNELS.map((c) => {
@@ -97,7 +106,8 @@ export function sampleMonth(month: string, today: string, rate = 12_800): RnpMon
       const budget = c.paid ? Math.round((c.plan.budget / dayN) * quiet * (0.8 + rnd() * 0.4) * 100) / 100 : 0;
       return { budget, leads, called, qual, booked, came, won, sales };
     });
-    return { id: c.id, name: c.name, source: c.source, plan: c.plan, days };
+    const own = typed[month]?.[c.id] ?? {}, keys = PLAN_KEYS.map((k) => k.key).filter((k) => typeof own[k] === 'number');
+    return { id: c.id, name: c.name, source: c.source, plan: { ...c.plan, ...Object.fromEntries(keys.map((k) => [k, own[k]])) }, typed: keys, days };
   });
   return { month, dayN, gone, rate, test: true, blocks };
 }

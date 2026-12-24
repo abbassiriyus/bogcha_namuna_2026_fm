@@ -497,5 +497,12 @@
   "План": "Reja",
   "каналов": "kanal",
   "План вводится": "Reja kiritiladi",
-  "План считается из введённых строк": "Reja kiritilgan qatorlardan hisoblanadi"
+  "План считается из введённых строк": "Reja kiritilgan qatorlardan hisoblanadi",
+  "План JAMI — сумма каналов. Чтобы записать план, выберите канал в «Показать» (или «Все отчёты сразу») и нажмите на жёлтую ячейку.": "JAMI rejasi — kanallar yig‘indisi. Reja yozish uchun «Ko‘rsatish»da kanalni (yoki «Barcha hisobotlar birdaniga»ni) tanlang va sariq katakni bosing.",
+  "план можно записать заранее": "rejani oldindan yozish mumkin",
+  "план = сумма каналов": "reja = kanallar yig‘indisi",
+  "Сумма планов каналов": "Kanallar rejalarining yig‘indisi",
+  "Записано вручную. Пустое значение — вернуть план по умолчанию.": "Qo‘lda yozilgan. Bo‘sh qoldirsangiz — odatdagi reja qaytadi.",
+  "План по умолчанию. Нажмите, чтобы записать свой.": "Odatdagi reja. O‘zingiznikini yozish uchun bosing.",
+  "Канал не найден": "Kanal topilmadi"
 }

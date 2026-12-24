@@ -279,4 +279,8 @@ table.debtors small.paidline{display:block;white-space:nowrap}
 .rnp-table tbody tr:hover td,.rnp-table tbody tr:hover th{background:#f3f5fb}
 .rnp-table tr.u-pct th.rnp-name,.rnp-table tr.u-usd th.rnp-name{font-weight:500;color:#4b5675}
 @media (max-width:1300px){.rnp-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media (max-width:700px){.rnp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rnp-table .rnp-name{min-width:160px;white-space:normal}.rnp-funnel>div{min-width:45%}}
+@media (max-width:700px){.rnp-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.rnp-table .rnp-name{min-width:160px;white-space:normal}.rnp-funnel>div{min-width:45%}}.rnp-hint{font-size:12.5px;color:#5b6781;background:#f6f4ff;border:1px solid #e4defb;border-radius:9px;padding:7px 11px;margin:0 0 10px}
+.rnp-table td.edit{padding:0;min-width:96px}.rnp-table td.edit .rnp-cell{width:100%;min-height:29px;padding:5px 8px;border:0;border-radius:0;background:transparent;justify-content:flex-end;font:inherit;font-weight:600;color:var(--brand-navy);cursor:text}
+.rnp-table td.edit .rnp-cell:hover{background:#ffef9e;box-shadow:inset 0 0 0 1px #e3c44c}
+.rnp-table td.edit.own{background:#ffe98a}.rnp-table td.edit.own .rnp-cell{font-weight:800}
+.rnp-table td.edit input{width:100%;min-height:29px;padding:4px 8px;border:0;border-radius:0;text-align:right;font:inherit;font-weight:700;background:#fff;box-shadow:inset 0 0 0 2px #5a3fd0;outline:0}
