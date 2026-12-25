@@ -325,7 +325,7 @@ function NurseryApp(){
  {!admin&&page==='home'&&<StaffHome viewer={viewer} go={go}/>}
  {admin&&page==='roles'&&<><RoleManager state={s} act={act} busy={busy} onStaff={()=>go('staff')}/><LoginManager state={s} act={act} busy={busy}/></>}
  {page==='cash'&&<CashDesk onVoid={admin?l=>void adminVoid(s,l,act,tr,money):undefined} s={s} today={today()} balances={admin||read('expenses')?(s.cashTotals??balancesByPaymentMethod(s)):null} canTake={write('cash')||write('finance')} canSpend={write('expenses')} sheet={read('finance')&&read('attendance')} onPay={()=>payment(undefined,'payment')} onPayChild={id=>payment(id,'payment')} onSpend={()=>payment(undefined,'expense')} onChild={read('children')||read('finance')?c=>setModal({kind:'child',row:c}):undefined} onFile={(name,bytes)=>{download(name,bytes,XLSX_TYPE);say('Файл Excel подготовлен');}} onPrint={printPage}/>}
- {page==='iq'&&<IqPage s={s} today={today()} canWrite={write('iq')} act={act} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/>}
+ {page==='iq'&&<div className="iqmodule"><IqPage s={s} today={today()} canWrite={write('iq')} act={act} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/></div>}
  {page==='health'&&<HealthPage s={s} today={today()} canWrite={write('health')} busy={busy} act={act} say={say} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/>}
  {!admin&&page==='reports'&&<StaffReports state={s} month={month} setMonth={setMonth}/>}
 

@@ -108,3 +108,6 @@ body.iqplaying{overflow:hidden}
 .iqdetail{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:12px 14px}.iqdetail div{display:flex;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:#f7f9fd}
 .iqget{display:flex;flex-wrap:wrap;gap:12px;padding:14px}.iqget a{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:12px;background:var(--brand-navy);color:#fff;font-weight:700;text-decoration:none}.iqget a.light{background:#eef1f8;color:var(--ink)}
 .iqdetail section ul{list-style:none;margin:0;padding:0}.iqdetail section li{padding:5px 0}.iqdetail section h4{margin:4px 0 8px}
+/* the games are a part of their own on the first screen: without the side menu the page keeps its own margins */
+.app.solo .iqmodule{max-width:1500px;margin:0 auto;padding:18px 20px 40px}
+.startcard.iq .starticon{background:#fff1dc;color:#d86a00}

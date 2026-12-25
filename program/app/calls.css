@@ -3,7 +3,7 @@
 .app.solo .content{max-width:1840px}.app.startmode .mobiletoggle,.app.solo .mobiletoggle{display:none}
 .app.solo .headerlogo{display:block}
 .modulesback{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px dashed #c9d2ea;border-radius:10px;background:#f7f9fd;color:var(--brand-navy);font-weight:650;font-size:13px;white-space:nowrap}
-.startscreen{max-width:1040px;margin:0 auto;padding:26px 8px 40px;text-align:center;min-height:calc(100vh - 250px);display:flex;flex-direction:column;justify-content:center}
+.startscreen{max-width:1160px;margin:0 auto;padding:26px 8px 40px;text-align:center;min-height:calc(100vh - 250px);display:flex;flex-direction:column;justify-content:center}
 .startscreen>img{width:200px;height:auto;margin:6px auto 14px;display:block}
 .startscreen h1{font-size:28px;margin:0 0 6px;color:var(--brand-navy)}.startscreen>p{color:var(--text-3,#6b7690);margin:0 0 28px;font-size:14px}
 .startcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px}
