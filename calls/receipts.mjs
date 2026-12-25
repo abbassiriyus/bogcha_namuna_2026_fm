@@ -2,9 +2,13 @@
 // one cash expense on the receipt's date for the whole sum, and a warehouse receipt for every line that is a product of the
 // kindergarten (in the product's own unit: «Сариёг 300 г × 2» is 0.6 кг when butter is counted in кг, 2 when in шт).
 // Lines that are not products of the warehouse stay in the expense only, unless the person asks to open them as new products.
+import Anthropic from '@anthropic-ai/sdk';
 import { geminiPost } from './ai.mjs';
 
-export const RECEIPT_MODEL = 'gemini-3.8-flash';
+// Claude reads receipts (user 25.12: «chekni AI o'qib yozib beradi, potverdit uchun Claude»); Gemini when there is no Claude key
+// or the file is of a kind Claude does not take (HEIC).
+export const RECEIPT_MODEL = 'claude-opus-5-5', RECEIPT_GEMINI = 'gemini-3.8-flash';
+const CLAUDE_IMAGES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
 // the same units as the app's lib/units.ts: a unit → its kind and how many of the kind's base unit it holds
 const MEASURE = { 'г': ['mass', 0.001], 'кг': ['mass', 1], 'мл': ['volume', 0.001], 'л': ['volume', 1] };
@@ -27,7 +31,7 @@ export function receiptPrompt(ctx) {
   const codes = productCodes(ctx.products);
   const list = Object.entries(codes).map(([c, p]) => `${c}: ${p.name} [${p.unit || 'шт'}${p.pack ? `, упаковка ${p.pack} ${p.unit}` : ''}${p.store === 'household' ? ', хозтовар' : ''}]`).join('\n') || '(склад пуст)';
   return `Ты читаешь фотографию кассового чека магазина или рынка в Узбекистане (чек может быть на узбекском (латиница или кириллица) или русском, напечатан или написан от руки). Чек купил сотрудник детского сада «NAMUNA BABY».
-Верни ТОЛЬКО JSON без пояснений:
+Верни ТОЛЬКО JSON без пояснений и без markdown:
 {"isReceipt": true|false, "date": "YYYY-MM-DD" или "", "shop": "название магазина/продавца" или "", "fiscal": "фискальный признак / номер чека" или "", "total": итоговая сумма к оплате в сумах (число),
  "category": одна из категорий расходов ниже,
  "items": [{"name": "название строки как в чеке", "count": количество из чека (число: штуки, или вес в кг для весового товара), "packAmount": вес/объём ОДНОЙ штуки если указан в названии (например 300 для «Сариёг 300г»), иначе 0, "packUnit": "г"|"кг"|"мл"|"л"|"шт"|"" — единица packAmount; для весового товара (яблоки 1,25 кг) count=1.25, packAmount=1, packUnit="кг",
@@ -41,9 +45,39 @@ export function receiptPrompt(ctx) {
 ${list}`;
 }
 
-/** Gemini reads the photo; the answer is cleaned into {isReceipt, date, shop, fiscal, total, category, items[]}. */
-export async function readReceipt(key, image, mime, ctx) {
-  const r = await geminiPost(key, RECEIPT_MODEL, JSON.stringify({
+/** The photo is read (Claude, else Gemini); the answer is cleaned into {isReceipt, date, shop, fiscal, total, category, items[]}. */
+export async function readReceipt(keys, image, mime, ctx) {
+  if (keys.claude && (CLAUDE_IMAGES.includes(mime) || mime === 'application/pdf')) return claudeReceipt(keys.claude, image, mime, ctx);
+  if (keys.gemini) return geminiReceipt(keys.gemini, image, mime, ctx);
+  return { ok: false, status: 400, error: 'AI kaliti (Claude yoki Gemini) sozlanmagan' };
+}
+async function claudeReceipt(key, image, mime, ctx) {
+  const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 180_000 });
+  const file = mime === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: mime, data: image } } : { type: 'image', source: { type: 'base64', media_type: mime, data: image } };
+  try {
+    const r = await client.beta.messages.create({
+      model: RECEIPT_MODEL, max_tokens: 16000,
+      output_config: { effort: 'medium' },
+      // a decline by the safety classifiers is retried on a fallback model inside the same call
+      betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+      messages: [{ role: 'user', content: [file, { type: 'text', text: receiptPrompt(ctx) }] }],
+    });
+    const u = r.usage, spent = { model: RECEIPT_MODEL, tin: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), tout: u.output_tokens };
+    if (r.stop_reason === 'refusal') return { ok: false, status: 200, error: 'Claude chekni o‘qishdan bosh tortdi', ...spent };
+    if (r.stop_reason === 'max_tokens') return { ok: false, status: 200, error: 'Claude javobi juda uzun chiqdi', ...spent };
+    const text = r.content.map((b) => (b.type === 'text' ? b.text : '')).join(''), from = text.indexOf('{'), to = text.lastIndexOf('}');
+    let j = null;
+    try { j = from >= 0 && to > from ? JSON.parse(text.slice(from, to + 1)) : null; } catch {}
+    if (!j || typeof j !== 'object') return { ok: false, status: 502, error: 'AI chekni o‘qiy olmadi — rasmni yana yuboring', ...spent };
+    return { ok: true, receipt: cleanReceipt(j), ...spent };
+  } catch (e) {
+    const why = e instanceof Anthropic.AuthenticationError ? 'Claude kaliti qabul qilinmadi' : e instanceof Anthropic.RateLimitError ? 'Claude: so‘rovlar ko‘p yoki hisobda mablag‘ yo‘q'
+      : e instanceof Anthropic.APIConnectionError ? 'Claude bilan aloqa yo‘q' : e instanceof Anthropic.APIError ? `Claude so‘rovni qabul qilmadi (${e.status ?? '?'})` : 'Claude: ' + String(e?.message ?? e).slice(0, 160);
+    return { ok: false, status: e instanceof Anthropic.APIError ? Number(e.status ?? 0) : 0, error: why };
+  }
+}
+async function geminiReceipt(key, image, mime, ctx) {
+  const r = await geminiPost(key, RECEIPT_GEMINI, JSON.stringify({
     contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: image } }, { text: receiptPrompt(ctx) }] }],
     generationConfig: { temperature: 0.1, maxOutputTokens: 8000, responseMimeType: 'application/json' },
   }), 120_000);
@@ -52,7 +86,7 @@ export async function readReceipt(key, image, mime, ctx) {
   let j = null;
   try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
   if (!j || typeof j !== 'object') return { ok: false, status: 502, error: 'AI chekni o‘qiy olmadi — rasmni yana yuboring' };
-  return { ok: true, receipt: cleanReceipt(j), tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
+  return { ok: true, receipt: cleanReceipt(j), model: RECEIPT_GEMINI, tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
 }
 
 export function cleanReceipt(j) {
@@ -99,13 +133,14 @@ export function planReceipt(rc, ctx, { draftId, who, withNew = false }) {
   const take = (product, item, q) => {
     const sum = item.sum;
     actions.push({ id: `rcpt-${draftId}-${++n}`, type: 'stock', payload: { productId: product.id, kind: 'in', qty: q.qty, price: sum / q.qty, sum, date, note, ...(q.entered ? { entered: q.entered } : {}) } });
-    stock.push({ name: product.name, amount: amountText(product, q), sum, isNew: !ctx.products.includes(product) });
+    stock.push({ name: product.name, amount: amountText(product, q), sum, isNew: !ctx.products.includes(product), productId: product.id, qty: q.qty, ...(q.entered ? { entered: q.entered } : {}) });
   };
   for (const item of rc.items) {
-    const product = item.product ? codes[item.product] : undefined;
+    const product = item.productId ? ctx.products.find((p) => p.id === item.productId) : item.product ? codes[item.product] : undefined;
+    if (item.productId && !product) { onlyExpense.push({ name: item.name, sum: item.sum, why: 'mahsulot omborda topilmadi' }); continue; }
     if (product) {
       if (!right(product.store)) { onlyExpense.push({ name: item.name, sum: item.sum, why: 'omborga yozish huquqi yo‘q' }); continue; }
-      const q = lineQty(item, product);
+      const q = item.productId ? (item.qty > 0 ? { qty: round6(item.qty), ...(item.entered ? { entered: item.entered } : {}) } : null) : lineQty(item, product);
       if (!q || !(q.qty > 0)) { onlyExpense.push({ name: item.name, sum: item.sum, why: `${product.name}: miqdorni ${product.unit} ga aylantirib bo‘lmadi` }); continue; }
       take(product, item, q);
     } else if (withNew && item.stockable && item.newName && right(item.store)) {

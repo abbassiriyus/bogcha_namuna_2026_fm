@@ -43,6 +43,14 @@ async function hook(method, body) {
   return r.json();
 }
 // ───── the receipts bot (tgbot.mjs): what the person may write, and writing the confirmed receipt as that person ─────
+/** Lines typed by hand on the app's receipt card: product id + amount in the product's unit (+ how typed), or a name only. */
+function manualOf(m) {
+  if (!m || typeof m !== 'object' || !Array.isArray(m.lines) || m.lines.length > 60) return undefined;
+  const lines = m.lines.map((l) => ({ name: String(l?.name ?? '').trim().slice(0, 120), sum: Math.round(Number(l?.sum)), productId: typeof l?.productId === 'string' ? l.productId.slice(0, 100) : '', qty: Number(l?.qty),
+    entered: l?.entered && ['pack', 'small'].includes(l.entered.key) && Number(l.entered.qty) > 0 && Number(l.entered.factor) > 0 ? { qty: Number(l.entered.qty), key: l.entered.key, factor: Number(l.entered.factor) } : undefined }))
+    .filter((l) => Number.isSafeInteger(l.sum) && l.sum >= 0 && (l.productId ? l.qty > 0 && Number.isFinite(l.qty) : l.name));
+  return { shop: String(m.shop ?? '').trim().slice(0, 80), lines };
+}
 const asPerson = (person) => ({ 'x-namuna-calls': SECRET, 'x-namuna-person-id': person.id, 'x-namuna-person-email': person.email });
 const bot = receiptBot({ store, log, spend: (...x) => store.spend(...x), cost: tokensCost, app: {
   async context(person) {
@@ -363,28 +371,50 @@ http.createServer(async (req, res) => {
       log('dial', user.code, to.slice(0, 6) + '…');
       return send(res, 200, { ok: true });
     }
-    // «Чеки через Telegram» on «Расходы и касса»: anyone who may write expenses links his own Telegram; the owner sets the bot
+    // «Чеки через Telegram»: whoever may write cash, expenses or a warehouse links his own Telegram and sends receipts; the owner
+    // and those who may write expenses confirm them; the owner sets the bot's token
     if (p === 'receipts' || p.startsWith('receipts/')) {
       if (!a.receipts) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
       const person = { id: String(req.headers['oai-authenticated-user-id']), email: String(req.headers['oai-authenticated-user-email']) };
-      const status = () => ({ ...bot.info(), tokenSet: !!store.keys().telegram, ai: !!store.keys().gemini, admin: a.admin, linked: bot.linked(person) });
-      if (get && p === 'receipts') return send(res, 200, status());
-      if (get) return send(res, 404, { error: 'Не найдено' });
-      const b = JSON.parse((await readBody(req, 2000)).toString('utf8') || '{}');
-      if (p === 'receipts/link') {
-        if (!bot.info().on) return send(res, 400, { error: 'Бот ещё не подключён' });
-        return send(res, 200, bot.linkCode(person, a.name || person.email));
-      }
-      if (p === 'receipts/unlink') { bot.unlink(person); return send(res, 200, status()); }
-      if (p === 'receipts/token') {
-        if (!a.admin) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
-        const token = String(b?.token ?? '').trim(), old = store.keys().telegram;
-        if (token && !/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) return send(res, 400, { error: 'Проверьте токен: его выдаёт @BotFather, вид 123456789:AA…' });
-        try { await bot.start(token); } catch (e) { await bot.start(old).catch(() => {}); return send(res, 400, { error: 'Telegram не принял токен' + (e.code === 401 ? '' : ': ' + e.message) }); }
-        store.saveKeys({ telegram: token });
-        log('receipts bot token', token ? 'set' : 'removed');
-        return send(res, 200, status());
-      }
+      const confirmer = a.admin || a.receiptsConfirm;
+      const status = () => ({ ...bot.info(), tokenSet: !!store.keys().telegram, ai: !!store.keys().gemini, admin: a.admin, confirm: confirmer, waiting: confirmer ? bot.waiting() : 0, linked: bot.linked(person) });
+      // the confirming person's own view of the app: rights, products, kinds of expenses (the plan is made with them)
+      const ctxOf = async () => { const c = await bot.appContext(person); if (!c.rights.expenses) throw Object.assign(new Error('Недостаточно прав для этого действия'), { status: 403 }); return c; };
+      try {
+        if (get && p === 'receipts') return send(res, 200, status());
+        if (get && p === 'receipts/list') { if (!confirmer) return send(res, 403, { error: 'Недостаточно прав для этого действия' }); const c = await ctxOf(); return send(res, 200, { categories: c.categories, today: c.today, products: c.products, receipts: bot.list(c, q.get('all') === '1') }); }
+        if (get && p === 'receipts/photo') {
+          if (!confirmer) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+          const ph = bot.photo(q.get('id'));
+          if (!ph) return send(res, 404, { error: 'Фото не найдено' });
+          res.writeHead(200, { 'Content-Type': ph.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+          return fs.createReadStream(ph.file).pipe(res);
+        }
+        if (get) return send(res, 404, { error: 'Не найдено' });
+        const b = JSON.parse((await readBody(req, 60_000)).toString('utf8') || '{}') ?? {};
+        if (p === 'receipts/link') {
+          if (!bot.info().on) return send(res, 400, { error: 'Бот ещё не подключён' });
+          return send(res, 200, bot.linkCode(person, a.name || person.email));
+        }
+        if (p === 'receipts/unlink') { bot.unlink(person); return send(res, 200, status()); }
+        if (['receipts/confirm', 'receipts/reject', 'receipts/reread'].includes(p)) {
+          if (!confirmer) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+          const c = await ctxOf(), id = String(b.id ?? '');
+          if (p === 'receipts/reread') return send(res, 200, await bot.reread(id, c));
+          if (p === 'receipts/reject') return send(res, 200, await bot.reject(id, c, b.reason));
+          const date = /^\d{4}-\d\d-\d\d$/.test(String(b.date ?? '')) ? b.date : '', category = String(b.category ?? '').trim().slice(0, 60);
+          return send(res, 200, await bot.confirm(id, person, c, { date, category, total: Number(b.total), withNew: b.withNew === true, manual: manualOf(b.manual) }));
+        }
+        if (p === 'receipts/token') {
+          if (!a.admin) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+          const token = String(b?.token ?? '').trim(), old = store.keys().telegram;
+          if (token && !/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) return send(res, 400, { error: 'Проверьте токен: его выдаёт @BotFather, вид 123456789:AA…' });
+          try { await bot.start(token); } catch (e) { await bot.start(old).catch(() => {}); return send(res, 400, { error: 'Telegram не принял токен' + (e.code === 401 ? '' : ': ' + e.message) }); }
+          store.saveKeys({ telegram: token });
+          log('receipts bot token', token ? 'set' : 'removed');
+          return send(res, 200, status());
+        }
+      } catch (e) { return send(res, e.status === 403 ? 403 : e.status === 404 ? 404 : 400, { error: e.status ? e.message : 'Ошибка: ' + String(e.message).slice(0, 200) }); }
       return send(res, 404, { error: 'Не найдено' });
     }
     // a seller without the analytics right sees the calls of his own leads only

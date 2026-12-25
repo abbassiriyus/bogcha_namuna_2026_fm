@@ -26,7 +26,7 @@ test('the bot learns what the person may write and sees the products, nothing fo
   const store=memory(garden());
   const ask=(id:string,email:string)=>callsReference(new Request('http://app/api/calls-hook?receipt=1',{headers:{'x-namuna-calls':secret,'x-namuna-person-id':id,'x-namuna-person-email':email}}),store,secret,'owner@x');
   const cashier=await (await ask('u-sh','kassa@x')).json() as any;
-  assert.deepEqual(cashier.rights,{expenses:true,stock:false,supplies:false});
+  assert.deepEqual(cashier.rights,{expenses:true,stock:false,supplies:false,send:true});
   assert.equal(cashier.products[0].pack,0.3);
   assert.equal((await ask('u-x','who@x')).status,403);
   const noWord=await callsReference(new Request('http://app/api/calls-hook?receipt=1',{headers:{'x-namuna-person-id':'owner-id','x-namuna-person-email':'owner@x'}}),store,secret,'owner@x');

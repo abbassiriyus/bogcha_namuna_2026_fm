@@ -92,3 +92,18 @@ test('the AI gets product names under codes, never their ids', () => {
   assert.match(prompt, /P1: Сарёг \[кг, упаковка 0.3 кг\]/);
   assert.ok(!prompt.includes('butter-kg'));
 });
+
+test('lines typed by hand name the product by id with the amount in its unit; a name alone stays in the expense', () => {
+  const rc = { isReceipt: true, date: '2026-12-24', shop: 'Bozor', fiscal: '', total: 47000, category: 'Продукты', items: [
+    { name: 'Сарёг', sum: 32000, count: 1, productId: 'butter-kg', qty: 0.6, entered: { qty: 2, key: 'pack', factor: 0.3 }, stockable: true },
+    { name: 'Мыло', sum: 5000, count: 1, productId: 'soap', qty: 1, stockable: true },
+    { name: 'Олма', sum: 10000, count: 1, productId: 'gone', qty: 1, stockable: true },
+    { name: 'Такси', sum: 0, count: 1, stockable: false },
+  ] };
+  const plan = planReceipt(rc, ctx, { draftId: 'ffeeddccbb', who: 'X' });
+  const stock = plan.actions.filter((a) => a.type === 'stock');
+  assert.deepEqual(stock.map((a) => [a.payload.productId, a.payload.qty, a.payload.sum, a.payload.entered?.qty]), [['butter-kg', 0.6, 32000, 2]]);
+  assert.deepEqual(plan.onlyExpense.map((l) => [l.name, l.why]), [['Мыло', 'omborga yozish huquqi yo‘q'], ['Олма', 'mahsulot omborda topilmadi'], ['Такси', 'ombor uchun emas']]);
+  assert.equal(plan.actions[0].payload.amount, 47000);
+  assert.equal(plan.stock[0].productId, 'butter-kg');
+});

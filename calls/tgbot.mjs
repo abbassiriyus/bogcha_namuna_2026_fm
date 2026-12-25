@@ -1,21 +1,35 @@
 // The receipts bot in Telegram. Only chats linked to a login of the kindergarten are served: the employee presses «Подключить»
-// on «Расходы и касса», gets a one-time code (15 minutes) and sends it to the bot (or opens the bot by the link with it). A photo
-// of a receipt from a linked chat is read by Gemini (receipts.mjs); the bot shows what it will write and writes it only after
-// «✅ Kiritish», as that employee and with that employee's rights in the app. Nothing of this goes to the AI but the photo and
-// the names of the warehouse's products.
+// in the app, gets a one-time code (15 minutes) and sends it to the bot (or opens the bot by the link with it).
+// A photo of a receipt from a linked chat is kept with the service (calls-data/receipts/<yyyy-mm>/<id>.jpg), read by Gemini
+// (receipts.mjs) and lands in the app as «ожидает подтверждения» (user 25.12: «rasm yuborsa shu rasm cheki tizimga tushadi va
+// uni potverdit berish kerak»). The owner or anyone who may write expenses confirms it on «Расходы и касса» → then the cash
+// expense and the warehouse receipts are written as the person who confirmed. The sender hears back in Telegram.
+// Nothing goes to the AI but the photo and the names of the warehouse's products.
 import crypto from 'node:crypto';
-import { readReceipt, planReceipt, planText, receiptKey, RECEIPT_MODEL } from './receipts.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { readReceipt, planReceipt, planText, receiptKey, money } from './receipts.mjs';
 
-const CODE_MINUTES = 15, DRAFT_DAYS = 3, MAX_FILE = 15 * 1024 * 1024;
-const HELP = 'Chek rasmini yuboring — sanasi, mahsulotlari va summasini o‘qib, xarajatga va omborga kiritishni taklif qilaman.\n/chiqish — botdan uzilish';
-const STRANGER = 'Bu bot NAMUNA BABY xodimlari uchun. Ulanish: dasturda «Расходы и касса» → «Чеки через Telegram» → «Подключить», keyin bu yerga kodni yuboring.';
+const CODE_MINUTES = 15, MAX_FILE = 15 * 1024 * 1024;
+const HELP = 'Chek rasmini yuboring — sanasi, mahsulotlari va summasini o‘qib, dasturga tasdiqlash uchun yuboraman. Tasdiqlangach xarajatga va omborga yoziladi.\n/chiqish — botdan uzilish';
+const STRANGER = 'Bu bot NAMUNA BABY xodimlari uchun. Ulanish: dasturda «Чеки через Telegram» → «Подключить мой Telegram», keyin bu yerga kodni yuboring.';
+const SITE = 'https://test.farhodlivestock.uz/';
+const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' };
+const tashkent = (ms = Date.now()) => new Date(ms + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
 
 export function receiptBot({ store, app, log, spend, cost, api = process.env.TG_API || 'https://api.telegram.org' }) {
-  let token = '', me = null, running = false, error = '', loop = null, queue = Promise.resolve(), gen = 0, sweeping = null;
-  const codes = new Map(), tries = new Map();
+  let token = '', me = null, running = false, error = '', queue = Promise.resolve(), gen = 0;
+  const codes = new Map(), tries = new Map(), { db } = store;
+  db.exec(`CREATE TABLE IF NOT EXISTS receipts (
+    id TEXT PRIMARY KEY, at INTEGER NOT NULL, chat TEXT NOT NULL DEFAULT '', msg INTEGER NOT NULL DEFAULT 0, sender TEXT NOT NULL,
+    photo TEXT NOT NULL, mime TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'wait', reading TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '',
+    dup TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '', decided_at INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', result TEXT NOT NULL DEFAULT '');
+    CREATE INDEX IF NOT EXISTS receipts_status ON receipts (status, at);`);
   const kvJson = (k, dflt) => { try { return JSON.parse(store.kv(k) || 'null') ?? dflt; } catch { return dflt; } };
   const links = () => kvJson('rcpt:links', {});
   const saveLinks = (l) => store.kv('rcpt:links', JSON.stringify(l));
+  const row = (id) => { const r = db.prepare('SELECT * FROM receipts WHERE id=?').get(String(id ?? '')); return r ? { ...r, sender: JSON.parse(r.sender), reading: r.reading ? JSON.parse(r.reading) : null, result: r.result ? JSON.parse(r.result) : null } : null; };
+  const fail = (status, message) => Object.assign(new Error(message), { status });
 
   async function tg(method, body, timeoutMs = 30_000) {
     const r = await fetch(`${api}/bot${token}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}), signal: AbortSignal.timeout(timeoutMs) });
@@ -25,6 +39,7 @@ export function receiptBot({ store, app, log, spend, cost, api = process.env.TG_
   }
   const say = (chat, text, extra = {}) => tg('sendMessage', { chat_id: chat, text, ...extra });
   const edit = (chat, id, text, extra = {}) => tg('editMessageText', { chat_id: chat, message_id: id, text, ...extra }).catch((e) => { if (!/not modified/.test(e.message)) throw e; });
+  const quietly = (p) => p.catch((e) => log('receipts bot telegram:', String(e.message).slice(0, 200)));
 
   async function poll(mine) {
     // the place in the bot's queue is kept per bot, so a new token starts from that bot's own updates
@@ -55,11 +70,12 @@ export function receiptBot({ store, app, log, spend, cost, api = process.env.TG_
     const chat = String(m.chat.id), who = links()[chat], words = String(m.text ?? '').trim();
     const code = (/^\/start\s+(\d{6})$/.exec(words) ?? /^(\d{6})$/.exec(words))?.[1];
     if (code) return link(chat, code, m.from);
-    if (!who) return say(chat, words.startsWith('/start') ? STRANGER : STRANGER);
+    if (!who) return say(chat, STRANGER);
     if (/^\/(chiqish|stop)\b/i.test(words)) { const l = links(); delete l[chat]; saveLinks(l); return say(chat, 'Botdan uzildingiz. Qayta ulanish uchun dasturdan yangi kod oling.'); }
     const photo = m.photo?.length ? m.photo.at(-1) : null;
-    const doc = m.document && /^(image\/|application\/pdf)/.test(m.document.mime_type ?? '') ? m.document : null;
-    if (photo || doc) return receipt(chat, who, photo ? { id: photo.file_id, size: photo.file_size, mime: 'image/jpeg' } : { id: doc.file_id, size: doc.file_size, mime: doc.mime_type });
+    const doc = m.document && EXT[m.document.mime_type] ? m.document : null;
+    if (photo || doc) return receive(chat, who, photo ? { id: photo.file_id, size: photo.file_size, mime: 'image/jpeg' } : { id: doc.file_id, size: doc.file_size, mime: doc.mime_type });
+    if (m.document) return say(chat, 'Chekni rasm (jpg, png) yoki PDF qilib yuboring.');
     return say(chat, HELP);
   }
 
@@ -75,81 +91,95 @@ export function receiptBot({ store, app, log, spend, cost, api = process.env.TG_
     return say(chat, `✅ Ulandingiz: ${c.name}.\n\n${HELP}`);
   }
 
-  async function receipt(chat, who, file) {
+  /** A photo from a linked chat: kept, read, waiting in the app; the sender sees what was read. */
+  async function receive(chat, who, file) {
     if (file.size && file.size > MAX_FILE) return say(chat, 'Fayl juda katta (15 MB gacha).');
     const wait = await say(chat, '🔎 Chekni o‘qiyapman…');
-    const fail = (text) => edit(chat, wait.message_id, '❌ ' + text);
     let ctx;
-    try { ctx = await app.context(who); } catch (e) { return fail(e.status === 403 ? 'Dasturda sizga kirish berilmagan yoki o‘chirilgan.' : 'Dastur bilan aloqa yo‘q, keyinroq yuboring.'); }
-    if (!ctx.rights.expenses) return fail('Sizda xarajat kiritish huquqi yo‘q.');
-    const key = store.keys().gemini;
-    if (!key) return fail('AI kaliti (Gemini) sozlanmagan: «Аудио-аналитика» → «Настройки».');
+    try { ctx = await app.context(who); } catch (e) { return edit(chat, wait.message_id, e.status === 403 ? '❌ Dasturda sizga kirish berilmagan yoki o‘chirilgan.' : '❌ Dastur bilan aloqa yo‘q, keyinroq yuboring.'); }
+    if (!ctx.rights.send) return edit(chat, wait.message_id, '❌ Sizda chek yuborish huquqi yo‘q (kassa, xarajat yoki ombor).');
     let image;
     try {
       const f = await tg('getFile', { file_id: file.id });
       const r = await fetch(`${api}/file/bot${token}/${f.file_path}`, { signal: AbortSignal.timeout(60_000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       image = Buffer.from(await r.arrayBuffer());
-      if (image.length > MAX_FILE) return fail('Fayl juda katta (15 MB gacha).');
-    } catch (e) { log('receipts bot file:', e.message); return fail('Rasmni Telegramdan olib bo‘lmadi, yana yuboring.'); }
-    const r = await readReceipt(key, image.toString('base64'), file.mime, ctx);
-    if (r.tin || r.tout) spend(RECEIPT_MODEL, r.tin, r.tout, cost(RECEIPT_MODEL, r.tin, r.tout));
-    if (!r.ok) return fail(r.error || 'AI javob bermadi, keyinroq yuboring.');
-    if (!r.receipt.isReceipt) return fail('Bu rasmda chek topilmadi. Chekni to‘liq, tekis va yorug‘ joyda suratga oling.');
-    const id = crypto.randomBytes(5).toString('hex'), plan = planReceipt(r.receipt, ctx, { draftId: id, who: who.name });
-    const seen = store.kv('rcpt:seen:' + receiptKey(r.receipt));
-    store.kv('rcpt:draft:' + id, JSON.stringify({ chat, person: { id: who.id, email: who.email }, name: who.name, receipt: r.receipt, at: Date.now(), msg: wait.message_id }));
-    await edit(chat, wait.message_id, planText(plan, { duplicate: seen }), { reply_markup: buttons(id, plan) });
+      if (image.length > MAX_FILE) return edit(chat, wait.message_id, '❌ Fayl juda katta (15 MB gacha).');
+    } catch (e) { log('receipts bot file:', e.message); return edit(chat, wait.message_id, '❌ Rasmni Telegramdan olib bo‘lmadi, yana yuboring.'); }
+    const id = crypto.randomBytes(5).toString('hex'), folder = path.join(store.dir, 'receipts', tashkent().slice(0, 7));
+    fs.mkdirSync(folder, { recursive: true });
+    const photo = path.join(folder, `${id}.${EXT[file.mime] ?? 'jpg'}`);
+    fs.writeFileSync(photo, image);
+    db.prepare('INSERT INTO receipts (id, at, chat, msg, sender, photo, mime) VALUES (?,?,?,?,?,?,?)').run(id, Date.now(), chat, wait.message_id, JSON.stringify({ id: who.id, email: who.email, name: who.name }), photo, file.mime);
+    log('receipts bot: receipt', id, 'from', who.name);
+    await read(id, ctx);
+    const r = row(id);
+    if (!r.reading) return edit(chat, wait.message_id, `📥 Chek rasmi dasturga tushdi, lekin AI o‘qiy olmadi (${r.error}).\nDasturda qo‘lda tekshiriladi yoki rasmni yana yuboring.`, { reply_markup: cancelButton(id) });
+    const plan = planReceipt(r.reading, ctx, { draftId: id, who: who.name });
+    await edit(chat, wait.message_id, planText(plan, { duplicate: r.dup }) + '\n\n⏳ Dasturda tasdiqlanishi kutilmoqda.', { reply_markup: cancelButton(id) });
+    void tellConfirmers(r, plan, chat);
   }
-  const buttons = (id, plan) => ({ inline_keyboard: [
-    [{ text: '✅ Kiritish', callback_data: 'ok:' + id }, { text: '❌ Bekor', callback_data: 'no:' + id }],
-    ...(plan.canNew ? [[{ text: '✅ Kiritish + yangilarini omborga ochish', callback_data: 'new:' + id }]] : []),
-  ] });
+  const cancelButton = (id) => ({ inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'no:' + id }]] });
+
+  /** The AI (Claude, else Gemini) reads the kept photo; the reading (or why not) stays with the receipt. */
+  async function read(id, ctx) {
+    const r = row(id);
+    const res = await readReceipt(store.keys(), fs.readFileSync(r.photo).toString('base64'), r.mime, ctx);
+    if (res.model && (res.tin || res.tout)) spend(res.model, res.tin, res.tout, cost(res.model, res.tin, res.tout));
+    if (!res.ok) { db.prepare('UPDATE receipts SET error=? WHERE id=?').run(String(res.error || 'AI javob bermadi').slice(0, 300), id); return; }
+    if (!res.receipt.isReceipt) { db.prepare('UPDATE receipts SET error=? WHERE id=?').run('rasmda chek topilmadi', id); return; }
+    const k = receiptKey(res.receipt), before = db.prepare("SELECT id, decided_at FROM receipts WHERE id<>? AND status='done' AND result<>'' AND json_extract(result,'$.key')=?").get(id, k);
+    db.prepare("UPDATE receipts SET reading=?, error='', dup=? WHERE id=?").run(JSON.stringify(res.receipt), before ? tashkent(before.decided_at) : '', id);
+  }
+
+  /** The owner and those who may write expenses hear of a new receipt in their own linked chats. */
+  async function tellConfirmers(r, plan, fromChat) {
+    for (const [chat, person] of Object.entries(links())) {
+      if (chat === fromChat) continue;
+      const ctx = await app.context(person).catch(() => null);
+      if (!ctx?.rights?.expenses) continue;
+      await quietly(say(chat, `🧾 Yangi chek tasdiq kutmoqda: ${r.sender.name}, ${plan.shop}, ${money(plan.total)} so‘m.\nTasdiqlash: ${SITE} → «Xarajatlar va kassa» («Расходы и касса») → «Cheklar Telegram orqali».`));
+    }
+  }
 
   async function answer(q) {
-    const [what, id] = String(q.data ?? '').split(':'), chat = String(q.message?.chat?.id ?? ''), who = links()[chat];
+    const [what, id] = String(q.data ?? '').split(':'), chat = String(q.message?.chat?.id ?? '');
     const done = (text) => tg('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => {});
-    const draft = /^[0-9a-f]{10}$/.test(id ?? '') ? JSON.parse(store.kv('rcpt:draft:' + id) || 'null') : null;
-    if (!draft || draft.chat !== chat || !who || who.id !== draft.person.id) return done('Bu chek eskirgan — rasmni qayta yuboring');
-    if (what === 'no') { store.kv('rcpt:draft:' + id, ''); await done('Bekor qilindi'); return edit(chat, q.message.message_id, '❌ Bekor qilindi. Chek kiritilmadi.'); }
-    if (what !== 'ok' && what !== 'new') return done();
-    await done('Kiritilmoqda…');
-    let ctx, plan;
-    try { ctx = await app.context(draft.person); plan = planReceipt(draft.receipt, ctx, { draftId: id, who: draft.name, withNew: what === 'new' }); }
-    catch (e) { return say(chat, e.status === 403 ? '❌ Dasturda sizga kirish berilmagan.' : '❌ Dastur bilan aloqa yo‘q, tugmani keyinroq yana bosing.'); }
-    const r = await app.apply(draft.person, plan.actions).catch((e) => ({ error: e.message }));
-    if (!r.ok) return say(chat, '❌ Kiritilmadi: ' + (r.error || 'xato') + '\nTugmani yana bosish mumkin.');
-    store.kv('rcpt:draft:' + id, '');
-    store.kv('rcpt:seen:' + receiptKey(draft.receipt), new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 16).replace('T', ' '));
-    log('receipts bot: receipt written by', draft.name, plan.total, 'sum,', plan.stock.length, 'stock lines');
-    return edit(chat, q.message.message_id, planText(plan, { done: true }));
+    const r = row(id);
+    if (what !== 'no' || !r || r.chat !== chat) return done('Bu xabar eskirgan');
+    if (r.status !== 'wait') return done(r.status === 'done' ? 'Chek allaqachon tasdiqlangan' : 'Chek allaqachon yopilgan');
+    db.prepare("UPDATE receipts SET status='cancel', decided_at=?, decided_by=? WHERE id=? AND status='wait'").run(Date.now(), r.sender.name, id);
+    await done('Bekor qilindi');
+    return edit(chat, q.message.message_id, '❌ Bekor qilindi: chek dasturdan olib tashlandi.');
   }
 
-  function forget() {
-    // drafts older than three days are dropped, so an old message's buttons say «eskirgan»
-    const old = Date.now() - DRAFT_DAYS * 86400e3;
-    for (const { k, v } of store.db.prepare("SELECT k, v FROM kv WHERE k LIKE 'rcpt:draft:%'").all()) { try { if (!v || JSON.parse(v).at < old) store.db.prepare('DELETE FROM kv WHERE k=?').run(k); } catch { store.db.prepare('DELETE FROM kv WHERE k=?').run(k); } }
-    for (const [c, v] of codes) if (v.until < Date.now()) codes.delete(c);
+  // ───── for the app (calls server endpoints): the list, the photo, confirm / reject / read again ─────
+  function view(r, ctx) {
+    const plan = r.reading ? planReceipt(r.reading, ctx, { draftId: r.id, who: r.sender.name }) : null;
+    return { id: r.id, at: tashkent(r.at), sender: r.sender.name, status: r.status, error: r.error, dup: r.dup, decidedBy: r.decided_by, decidedAt: r.decided_at ? tashkent(r.decided_at) : '', note: r.note,
+      reading: r.reading ? { date: r.reading.date, shop: r.reading.shop, total: r.reading.total, category: r.reading.category } : null,
+      plan: r.status === 'done' && r.result ? r.result.plan : plan && { date: plan.date, total: plan.total, category: plan.category, shop: plan.shop, stock: plan.stock, onlyExpense: plan.onlyExpense, newOnes: plan.newOnes, warnings: plan.warnings, canNew: plan.canNew } };
   }
+  async function notify(r, text) { if (r.chat) await quietly(r.msg ? edit(r.chat, r.msg, text) : say(r.chat, text)); }
 
   return {
     /** Starts with a token (checked by getMe); '' stops. Returns the bot's @name or throws. */
     async start(next) {
       running = false; error = ''; me = null; token = String(next ?? '').trim(); const mine = ++gen;
-      loop = null;
       if (!token) return '';
       me = await tg('getMe');
       if (mine !== gen) return me.username;
-      running = true; loop = poll(mine);
-      sweeping ??= setInterval(forget, 3600e3); sweeping.unref?.();
+      running = true; void poll(mine);
       log('receipts bot on as @' + me.username);
       return me.username;
     },
     stop() { running = false; gen++; },
+    appContext: (person) => app.context(person),
     info: () => ({ on: running, username: me?.username ?? '', error }),
+    waiting: () => db.prepare("SELECT count(*) AS n FROM receipts WHERE status='wait'").get().n,
     /** A one-time code for a signed-in employee to send to the bot. */
     linkCode(person, name) {
-      for (const [c, v] of codes) if (v.person.id === person.id) codes.delete(c);
+      for (const [c, v] of codes) if (v.person.id === person.id || v.until < Date.now()) codes.delete(c);
       let code;
       do code = String(crypto.randomInt(100000, 1000000)); while (codes.has(code));
       codes.set(code, { person: { id: person.id, email: person.email }, name, until: Date.now() + CODE_MINUTES * 60e3 });
@@ -157,5 +187,43 @@ export function receiptBot({ store, app, log, spend, cost, api = process.env.TG_
     },
     linked: (person) => Object.values(links()).filter((l) => l.id === person.id).map((l) => ({ tg: l.tg, at: l.at })),
     unlink(person) { const l = links(); for (const [c, v] of Object.entries(l)) if (v.id === person.id) delete l[c]; saveLinks(l); },
+    /** The receipts for the confirming person: waiting ones (all = also the decided ones of the last 60 days). */
+    list(ctx, all) {
+      const rows = db.prepare(`SELECT id FROM receipts WHERE ${all ? "status<>'wait' AND at>?" : "status='wait' AND at>?"} ORDER BY at DESC LIMIT 200`).all(all ? Date.now() - 60 * 86400e3 : 0);
+      return rows.map(({ id }) => view(row(id), ctx));
+    },
+    photo(id) { const r = row(id); return r && fs.existsSync(r.photo) ? { file: r.photo, mime: r.mime } : null; },
+    async reread(id, ctx) {
+      const r = row(id);
+      if (!r || r.status !== 'wait') throw fail(404, 'Чек не найден или уже обработан');
+      await read(id, ctx);
+      return view(row(id), ctx);
+    },
+    /** Confirms a waiting receipt with the confirming person's corrections; written as that person. */
+    async confirm(id, person, ctx, { date, category, total, withNew, manual }) {
+      const r = row(id);
+      if (!r || r.status !== 'wait') throw fail(404, 'Чек не найден или уже обработан');
+      if (!r.reading && !manual) throw fail(400, 'Чек не прочитан: введите его вручную, прочитайте ещё раз или отклоните');
+      // typed by hand (a faded receipt, or the AI's lines corrected): the lines name the product by id, the amount in its unit
+      const base = manual ? { fiscal: '', ...(r.reading ?? {}), isReceipt: true, shop: manual.shop || r.reading?.shop || '', items: manual.lines.map((l) => ({ name: l.name, sum: l.sum, count: 1, packAmount: 0, packUnit: '', product: '', stockable: !!l.productId, newName: '', newUnit: 'шт', store: 'food', ...(l.productId ? { productId: l.productId, qty: l.qty, ...(l.entered ? { entered: l.entered } : {}) } : {}) })) } : r.reading;
+      const rc = { ...base, ...(date ? { date } : {}), ...(category ? { category } : {}), ...(Number.isSafeInteger(total) && total > 0 ? { total } : {}) };
+      const plan = planReceipt(rc, ctx, { draftId: r.id, who: r.sender.name, withNew: !!withNew && !manual });
+      if (!(plan.total > 0)) throw fail(400, 'Укажите сумму расхода');
+      const res = await app.apply(person, plan.actions);
+      if (!res.ok) throw fail(400, res.error || 'Не удалось записать');
+      const result = { key: receiptKey(rc), plan: { date: plan.date, total: plan.total, category: plan.category, shop: plan.shop, stock: plan.stock, onlyExpense: plan.onlyExpense, newOnes: plan.newOnes, warnings: [], canNew: false } };
+      db.prepare("UPDATE receipts SET status='done', decided_by=?, decided_at=?, result=? WHERE id=?").run(ctx.name || '', Date.now(), JSON.stringify(result), id);
+      log('receipts bot: receipt', id, 'confirmed by', ctx.name, plan.total, 'sum,', plan.stock.length, 'stock lines');
+      await notify(r, planText(plan, { done: true }) + `\n\nTasdiqladi: ${ctx.name}`);
+      return view(row(id), ctx);
+    },
+    async reject(id, ctx, reason) {
+      const r = row(id);
+      if (!r || r.status !== 'wait') throw fail(404, 'Чек не найден или уже обработан');
+      const note = String(reason ?? '').trim().slice(0, 300);
+      db.prepare("UPDATE receipts SET status='rejected', decided_by=?, decided_at=?, note=? WHERE id=?").run(ctx.name || '', Date.now(), note, id);
+      await notify(r, `❌ Chek rad etildi (${ctx.name})${note ? ': ' + note : ''}.\nXarajat va omborga yozilmadi.`);
+      return view(row(id), ctx);
+    },
   };
 }

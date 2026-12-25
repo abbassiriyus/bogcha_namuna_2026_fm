@@ -60,7 +60,7 @@ export async function callsAccess(request:Request,store:NurseryStore,ownerEmail:
   if(session instanceof Response)return session;
   const {base,viewer}=session,admin=viewer.kind==='admin',me=staffKey(viewer);
   const sales=mayRead(viewer,'crm')||mayRead(viewer,'crmEnroll');
-  return json({admin,sales:admin||sales,calls:admin||mayRead(viewer,'calls'),receipts:admin||mayWrite(viewer,'expenses'),name:viewer.name,staffId:viewer.staffId??'',
+  return json({admin,sales:admin||sales,calls:admin||mayRead(viewer,'calls'),receipts:admin||['expenses','cash','stock','supplies'].some(k=>mayWrite(viewer,k)),receiptsConfirm:admin||mayWrite(viewer,'expenses'),name:viewer.name,staffId:viewer.staffId??'',
     leads:admin?null:sales?(base.state.crm?.leads??[]).filter(l=>!l.mergedInto&&l.owner===me).map(l=>l.id):[]});
 }
 function fromCalls(request:Request,secret:string){
@@ -80,7 +80,7 @@ export async function callsReference(request:Request,store:NurseryStore,secret:s
     const st=(await store.read()).state,viewer=person?identify(st,person,ownerEmail).viewer:null;
     if(!viewer||viewer.kind==='none')return json({error:'Доступ ещё не назначен'},403);
     const write=(key:string)=>viewer.kind==='admin'||mayWrite(viewer,key);
-    return json({name:viewer.name,rights:{expenses:write('expenses'),stock:write('stock'),supplies:write('supplies')},today:today(),closed:st.closed,
+    return json({name:viewer.name,rights:{expenses:write('expenses'),stock:write('stock'),supplies:write('supplies'),send:['expenses','cash','stock','supplies'].some(write)},today:today(),closed:st.closed,
       categories:expenseCategoryList(st),products:st.products.map(p=>({id:p.id,name:p.name,unit:p.unit,pack:p.pack,packName:p.packName,store:productStore(p)}))});
   }
   // ?facts=1 — the kindergarten's numbers for the AI adviser: the totals, then every child, worker and request under a code;
