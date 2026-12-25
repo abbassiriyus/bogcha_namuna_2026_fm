@@ -1,13 +1,14 @@
 import type { AccessBook, MonthlySummary } from './roles';
 import { kpiItem, kpiMax } from './kpi.ts';
 import { PLAN_KEYS, RNP_CHANNEL_IDS } from './rnp.ts';
+import { addIq, ageLevel, ageOn, foldIq, gameOf, playAge, scoreOf, validLevel, validMetrics, type IqRow } from './iq.ts';
 export type Row = Record<string, any>;
 export const attendanceStatuses = ['Не отмечен', 'Присутствует', 'Пробный день', 'Болезнь', 'По заявлению', 'Нет причины'] as const;
 export type AttendanceStatus = (typeof attendanceStatuses)[number];
 export const isPresent = (status: string) => status === 'Присутствует' || status === 'Пробный день';
 // monthDiscount: a discount for this month only (the permanent one is child.discount), with its reason.
 type TuitionPeriod = {plan: string; rate: number; dailyRates: Record<string, number>; monthDiscount?: number; discountNote?: string};
-export type State = {crm?:import("./crm-data").Crm;kpi?:Record<string,Record<string,Record<string,number>>>;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],takerNames?:Record<string,string>,staffTimes?:Row[],/** RNP plans typed by month → channel → key (lib/rnp.ts PLAN_KEYS) */rnpPlans?:Record<string,Record<string,Record<string,number>>>};
+export type State = {crm?:import("./crm-data").Crm;kpi?:Record<string,Record<string,Record<string,number>>>;children:Row[],groups:Row[],staff:Row[],ledger:Row[],attendance:Row[],products:Row[],stock:Row[],menus:Row[],audit:Row[],closed:string[],settings:Row,tuition?:Record<string,TuitionPeriod>,paymentMethods?:string[],access?:AccessBook,groupSizes?:Record<string,number>,portionsByDate?:Record<string,number>,cashTotals?:{name:string;amount:number}[],summaries?:Record<string,MonthlySummary>,health?:Row[],iq?:IqRow[],takerNames?:Record<string,string>,staffTimes?:Row[],/** RNP plans typed by month → channel → key (lib/rnp.ts PLAN_KEYS) */rnpPlans?:Record<string,Record<string,Record<string,number>>>};
 export const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendance:[],products:[],stock:[],menus:[],audit:[],closed:[],settings:{name:'NAMUNA BABY',phone:'',address:'',due:10}});
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
@@ -528,6 +529,20 @@ export function reduce(input:State, action:Row, actor:string):State {
    const row:Row={id:p.date+':'+r.childId,date:p.date,childId:r.childId,...(temp!==undefined?{temp:Math.round(temp*10)/10}:{}),...(skin?{skin}:{}),...(mouth?{mouth}:{}),by:actor};
    if(i>=0)s.health[i]=row;else s.health.push(row);
   }
+ }else if(type==='iq'){
+  // finished children's games (lib/iq.ts): the points are counted here from the raw figures, for the child's age that day
+  const c=s.children.find(x=>x.id===p.childId);requireThat(c,'Ребёнок не найден');
+  requireThat(validDate(p.date)&&p.date<=date,'Проверьте дату');
+  requireThat(Array.isArray(p.results)&&p.results.length>0&&p.results.length<=20,'Нет результатов для сохранения');
+  // a card without a birth date: the age the teacher chose for the game
+  const age=playAge(ageOn(c.birth,p.date)||Number(p.age)||5);
+  s.iq??=[];
+  for(const r of p.results){
+   requireThat(r&&gameOf(r.game)&&validMetrics(r)&&(r.lv===undefined||validLevel(r.lv)),'Проверьте результат игры');
+   const lv=r.lv??ageLevel(age); // the level played; without one, that of the age
+   addIq(s.iq,{childId:c.id,date:p.date,age,by:actor},r.game,scoreOf(r.game,age,r,lv),r.ms,lv);
+  }
+  s.iq=foldIq(s.iq,date);
  }else if(type==='monthDiscount'){
   const child=s.children.find(c=>c.id===p.childId);requireThat(child,'Ребёнок не найден');
   requireThat(typeof p.month==='string'&&/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');open(p.month+'-01');
@@ -565,10 +580,11 @@ export function reduce(input:State, action:Row, actor:string):State {
   const why=childRemovalBlock(s,c.id);requireThat(!why,why);
   const tuition=Object.entries(s.tuition??{}).filter(([k])=>k.endsWith(':'+c.id));
   p.name=c.name;
-  p.removed={child:c,ledger:s.ledger.filter(x=>x.childId===c.id),attendance:s.attendance.filter(x=>x.childId===c.id),tuition:Object.fromEntries(tuition),health:(s.health??[]).filter(h=>h.childId===c.id)};
+  p.removed={child:c,ledger:s.ledger.filter(x=>x.childId===c.id),attendance:s.attendance.filter(x=>x.childId===c.id),tuition:Object.fromEntries(tuition),health:(s.health??[]).filter(h=>h.childId===c.id),iq:(s.iq??[]).filter(h=>h.childId===c.id)};
   s.children=s.children.filter(x=>x.id!==c.id);s.ledger=s.ledger.filter(x=>x.childId!==c.id);s.attendance=s.attendance.filter(x=>x.childId!==c.id);
   for(const [k] of tuition)delete s.tuition![k];
   if(s.health)s.health=s.health.filter(h=>h.childId!==c.id);
+  if(s.iq)s.iq=s.iq.filter(h=>h.childId!==c.id);
   for(const l of s.crm?.leads??[])if(l.childId===c.id)delete l.childId;
  }else if(type==='stock'){
   requireThat(s.products.some(x=>x.id===p.productId),'Выберите продукт');requireThat(Number.isFinite(p.qty)&&p.qty>0,'Укажите количество');requireThat(['in','out'].includes(p.kind),'Неверная операция');requireThat(validDate(p.date),'Проверьте дату');open(p.date);

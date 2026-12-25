@@ -71,6 +71,7 @@ export function scopedCoreAllowed(s:State,v:Viewer,action:Row){
  }
  if(action.type==='groupSeats')return allowed.has(p.groupId);
  if(action.type==='arrival')return allowed.has(s.children.find(k=>k.id===p.childId)?.groupId);
+ if(action.type==='iq')return allowed.has(s.children.find(k=>k.id===p.childId)?.groupId);
  if(action.type==='health')return Array.isArray(p.rows)&&p.rows.every((r:Row)=>allowed.has(s.children.find(k=>k.id===r?.childId)?.groupId));
  return true;
 }

@@ -1,0 +1,11 @@
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#e9f6ff,#fff7e6 55%,#ffeef6);min-height:100vh;color:#131f58;font:16px 'Segoe UI',Arial,sans-serif}
+.solo{max-width:980px;margin:0 auto;padding:26px 18px 60px}.solo header{text-align:center}.solo h1{margin:0;font-size:34px}.solo header p{margin:6px 0 12px;font-size:18px;color:#44507a}
+.solo button{font:inherit;cursor:pointer;border:0;color:inherit}.sololang button{padding:6px 14px;margin:0 4px;border-radius:999px;background:#fff}.sololang button.on{background:#131f58;color:#fff}
+.solo section{margin-top:20px;padding:20px;border-radius:24px;background:#fff;box-shadow:0 6px 18px #131f5814}.solo h2{margin:0 0 12px}
+.soloadd{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.soloadd input,.soloadd select{font:inherit;padding:10px 12px;border:2px solid #dfe6f5;border-radius:12px}.soloadd input{flex:1;min-width:180px}
+.solo .go{padding:11px 22px;border-radius:999px;background:#00a658;color:#fff;font-weight:700}
+.soloplayers{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:14px}.soloplayer{position:relative}
+.soloplayer .play{display:flex;flex-direction:column;gap:4px;width:100%;padding:16px;border-radius:18px;background:#f3f6fd;text-align:left}.soloplayer .play:hover{background:#e3ecfb}
+.soloplayer .play>b{font-size:22px}.soloplayer small{color:#5b6781}.soloplayer .idx{font-size:17px;color:#00843f}.abil{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:#5b6781}.abil i{font-style:normal}
+.soloplayer .del{position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;background:#fff;color:#9aa3bb}
+.muted{color:#6b7694}.note{font-size:13px;margin-top:18px;text-align:center}.quit{display:block;margin:14px auto 0;padding:10px 22px;border-radius:999px;background:#fff;color:#5b6781}

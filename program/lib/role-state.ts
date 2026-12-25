@@ -124,14 +124,15 @@ export function visibleState(source:State,viewer:Viewer):State {
   if(read('groups')){
     result.groups=source.groups;
     result.groupSizes=Object.fromEntries(source.groups.map(g=>[g.id,source.children.filter(c=>c.groupId===g.id && c.status==='Посещает').length]));
-  }else if(read('children')||read('attendance')||read('finance')||read('health')||read('cash')){
+  }else if(read('children')||read('attendance')||read('finance')||read('health')||read('cash')||read('iq')){
     result.groups=source.groups.map(g=>pick(g,['id','name']));
   }
   if(read('children'))result.children=source.children;
-  else if(read('attendance')||read('finance')||read('food')||read('health')||read('cash')){
-    const roster=read('attendance')||read('finance')||read('health')||read('cash')?source.children:source.children.filter(c=>c.status==='Посещает'&&c.allergy);
+  else if(read('attendance')||read('finance')||read('food')||read('health')||read('cash')||read('iq')){
+    const roster=read('attendance')||read('finance')||read('health')||read('cash')||read('iq')?source.children:source.children.filter(c=>c.status==='Посещает'&&c.allergy);
     const keys=['id','name','status'];
-    if(read('attendance')||read('finance')||read('health')||read('cash')) keys.push('start','groupId');
+    if(read('attendance')||read('finance')||read('health')||read('cash')||read('iq')) keys.push('start','groupId');
+    if(read('iq')) keys.push('birth'); // the games' level follows the age
     if(read('finance')||read('cash')) keys.push('parent','phone','plan','fee','discount');
     if(read('food')) keys.push('allergy');
     result.children=roster.map(c=>pick(c,keys));
@@ -168,6 +169,7 @@ export function visibleState(source:State,viewer:Viewer):State {
   if(['attendance','finance','expenses','staff','stock','supplies','health','cash'].some(read))result.closed=source.closed;
   crmScope(source,viewer,result);rosterScope(source,viewer,result);
   if(read('health')){const shown=new Set(result.children.map(c=>c.id));result.health=(source.health??[]).filter(h=>shown.has(h.childId));}
+  if(read('iq')){const shown=new Set(result.children.map(c=>c.id));result.iq=(source.iq??[]).filter(h=>shown.has(h.childId));}
   return result;
 }
 export function demoWithRoles(){

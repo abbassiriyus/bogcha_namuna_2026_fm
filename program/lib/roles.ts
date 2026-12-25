@@ -17,6 +17,7 @@ export const sections = [
   {id:'stock', title:'Склад продуктов', detail:'Запасы, поступления и списания'},
   {id:'supplies', title:'Хозяйственный склад', detail:'Хозтовары: запасы, поступления и списания'},
   {id:'health', title:'Медицинский осмотр', detail:'Утренний осмотр детей: температура, кожа, полость рта; журнал для печати'},
+  {id:'iq', title:'IQ игры', detail:'Развивающие игры для детей: память, скорость, внимание, логика; IQ-индекс и аналитика'},
   {id:'reports', title:'Отчёты', detail:'Сводные суммы и посещаемость за месяц'},
 ] as const;
 export type Section = typeof sections[number]['id'];
@@ -103,6 +104,7 @@ export function actionAllowed(state:State,viewer:Viewer,action:Row) {
     case 'removeChild': return false; // only the owner removes a child's card (a duplicate made by mistake)
     case 'payroll': section='staff'; break;
     case 'health': section='health'; break;
+    case 'iq': section='iq'; break;
     case 'staffTime': section='staff'; break;
     case 'kpi': section='staff'; break;
     // the RNP plan: whoever may edit the funnel analytics (the owner always)
