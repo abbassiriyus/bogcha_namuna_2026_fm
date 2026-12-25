@@ -6,26 +6,56 @@
 // starting norms. It is a game index for the teacher — not a medical IQ test.
 export type Ability = 'memory' | 'speed' | 'attention' | 'logic';
 export const ABILITIES: Ability[] = ['memory', 'speed', 'attention', 'logic'];
+// The second fifteen (user 25.12: «yana ham o'yinlar yarat, murakkabroq bo'lsin, bir xillik bo'lib qolmasin») are played in
+// other ways than «press the right picture»: a maze, a picture put together from pieces, hats that change places, balloons
+// that fly away, numbers pressed in their order, a table with an empty cell.
 export const GAMES = [
   {id: 'pairs', ability: 'memory', icon: '🃏'},
   {id: 'sequence', ability: 'memory', icon: '🎵'},
   {id: 'missing', ability: 'memory', icon: '❓'},
   {id: 'where', ability: 'memory', icon: '📍'},
+  {id: 'basket', ability: 'memory', icon: '🛒'},
+  {id: 'changed', ability: 'memory', icon: '🔄'},
+  {id: 'gift', ability: 'memory', icon: '🎁'},
   {id: 'catch', ability: 'speed', icon: '⚡'},
   {id: 'collect', ability: 'speed', icon: '🧺'},
   {id: 'color', ability: 'speed', icon: '🎨'},
+  {id: 'balloons', ability: 'speed', icon: '🎈'},
+  {id: 'trail', ability: 'speed', icon: '👣'},
+  {id: 'fish', ability: 'speed', icon: '🐠'},
   {id: 'odd', ability: 'attention', icon: '👀'},
   {id: 'shadow', ability: 'attention', icon: '🌑'},
   {id: 'same', ability: 'attention', icon: '🔎'},
   {id: 'bigger', ability: 'attention', icon: '📏'},
+  {id: 'cups', ability: 'attention', icon: '🎩'},
+  {id: 'diff', ability: 'attention', icon: '🧐'},
+  {id: 'half', ability: 'attention', icon: '🌗'},
   {id: 'pattern', ability: 'logic', icon: '🧩'},
   {id: 'more', ability: 'logic', icon: '⚖️'},
   {id: 'count', ability: 'logic', icon: '🔢'},
+  {id: 'matrix', ability: 'logic', icon: '🔲'},
+  {id: 'maze', ability: 'logic', icon: '🧀'},
+  {id: 'sort', ability: 'logic', icon: '📦'},
+  {id: 'puzzle', ability: 'logic', icon: '🖼️'},
+  {id: 'math', ability: 'logic', icon: '➕'},
+  {id: 'link', ability: 'logic', icon: '🔗'},
 ] as const;
 export type GameId = (typeof GAMES)[number]['id'];
 export const gameOf = (id: unknown) => GAMES.find(g => g.id === id);
-/** The IQ test: one game after another, every ability once (memory twice), about five minutes. */
-export const TEST_GAMES: GameId[] = ['pairs', 'missing', 'catch', 'odd', 'pattern'];
+/**
+ * The IQ test: five games one after another, about five minutes — one of every ability and a fifth of any. The games are
+ * taken in turn from the short ones of each ability, so that the next test is not the same again (pick deals from a deck).
+ */
+export const TEST_POOL: Record<Ability, GameId[]> = {
+  memory: ['pairs', 'missing', 'where', 'basket', 'changed', 'gift'],
+  speed: ['catch', 'color', 'balloons', 'trail', 'fish'],
+  attention: ['odd', 'shadow', 'same', 'cups', 'diff', 'half'],
+  logic: ['pattern', 'more', 'matrix', 'sort', 'link', 'math'],
+};
+export function testGames(pick: <T>(key: string, items: readonly T[], skip: readonly T[]) => T): GameId[] {
+  const games = ABILITIES.map(a => pick('test-' + a, TEST_POOL[a], []));
+  return [...games, pick('test-more', ABILITIES.flatMap(a => TEST_POOL[a]), games)];
+}
 export type Metrics = {right: number; wrong: number; ms: number; level?: number};
 export type IqRow = {id: string; date: string; childId: string; game: string; score: number; ms: number; n: number; age: number; lv?: number; by?: string};
 
@@ -51,6 +81,12 @@ const REF: Record<string, number[]> = {
   odd: [6000, 5000, 4500, 4000, 3500], shadow: [5000, 4200, 3600, 3200, 2800], same: [6000, 5000, 4500, 4000, 3500],
   bigger: [4500, 3800, 3300, 2900, 2600], pattern: [8000, 7000, 6000, 5500, 5000], more: [5000, 4200, 3600, 3200, 2800],
   count: [8000, 7000, 6000, 5000, 4500],
+  // the second fifteen: a remembered thing, a balloon, a number in the row, a hat, a difference, a step of the maze, a piece
+  basket: [4500, 4000, 3500, 3000, 2700], changed: [6500, 6000, 5500, 5000, 4500], gift: [6000, 5200, 4600, 4200, 3800],
+  balloons: [2800, 2500, 2200, 2000, 1800], trail: [3000, 2500, 2000, 1700, 1500], fish: [3200, 2800, 2400, 2100, 1900],
+  cups: [4000, 3500, 3200, 3000, 2800], diff: [7000, 6000, 5500, 5000, 4500], half: [5500, 5000, 4500, 4000, 3600],
+  matrix: [9000, 8000, 7500, 7000, 6500], maze: [2600, 2200, 1900, 1700, 1500], sort: [4500, 3800, 3300, 3000, 2700],
+  puzzle: [7000, 6000, 5500, 5000, 5000], math: [9000, 8000, 7000, 6500, 6000], link: [6000, 5200, 4600, 4200, 3800],
 };
 // «Ketma-ketlik»: how long a row a child of the age usually repeats
 const SPAN = [2, 3, 3.5, 4, 4.5];

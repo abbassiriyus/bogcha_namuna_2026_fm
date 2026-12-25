@@ -1,11 +1,12 @@
 'use client';
 // The children's screen of «IQ o'yinlar»: it covers the whole window (the child cannot wander into the program), shows the
-// games as big pictures, runs one game at a chosen level or the IQ test (five games in a row at the level of the age) and
+// games as big pictures, runs one game at a chosen level or the IQ test (five games in a row at the level of the age, other
+// games every time) and
 // hands every finished game to its owner — the CRM page saves it for the child, the stand-alone page keeps it on the device.
 import {useEffect, useRef, useState} from 'react';
-import {ABILITIES, GAMES, LEVELS, PASS, TEST_GAMES, ageLevel, gameOf, scoreOf, stars, type GameId, type Metrics} from '../../lib/iq';
+import {ABILITIES, GAMES, LEVELS, PASS, ageLevel, gameOf, scoreOf, stars, testGames, type GameId, type Metrics} from '../../lib/iq';
 import {gameHow, gameName, ui, type Lang} from '../../lib/iq-text';
-import {Game, beep, setSound, soundOn} from './games';
+import {Game, beep, inTurn, setSound, soundOn} from './games';
 
 export type Played = Metrics & {game: GameId; score: number; lv: number};
 
@@ -68,7 +69,7 @@ export function IqPlay({name, age, lang: first, levels, onPlayed, onClose, onLan
     <main className="iqmain">
       {screen === 'menu' && <div className="iqmenu">
         <div className="iqages"><span>{ui(lang, 'pickAge')}:</span>{[3, 4, 5, 6, 7].map(a => <button key={a} type="button" className={a === asAge ? 'on' : ''} onClick={() => { setAsAge(a); onAge?.(a); }}>{a}</button>)}</div>
-        <button type="button" className="iqtest" onClick={() => start(TEST_GAMES)}><b>🏆 {ui(lang, 'test')}</b><span>{ui(lang, 'testHint')}</span></button>
+        <button type="button" className="iqtest" onClick={() => start(testGames(inTurn))}><b>🏆 {ui(lang, 'test')}</b><span>{ui(lang, 'testHint')}</span></button>
         {ABILITIES.map(a => <section key={a} className={'iqability ' + a}>
           <h3>{ui(lang, a)}</h3>
           <div>{GAMES.filter(g => g.ability === a).map(g => <button key={g.id} type="button" className="iqtile" onClick={() => start([g.id])}><i>{g.icon}</i><span>{gameName(lang, g.id)}</span>

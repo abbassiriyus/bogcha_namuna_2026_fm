@@ -14,7 +14,7 @@ const load = (): Saved => { try { const j = JSON.parse(localStorage.getItem(KEY)
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const W: Record<string, Record<Lang, string>> = {
   title: {uz: 'Namuna IQ — bolalar uchun o‘yinlar', ru: 'Namuna IQ — игры для детей'},
-  sub: {uz: 'Xotira, chaqqonlik, ko‘z sezgirligi va mantiq uchun 14 ta o‘yin, har birida 5 daraja. 3–7 yosh.', ru: '14 игр на память, скорость, внимание и логику, в каждой 5 уровней. 3–7 лет.'},
+  sub: {uz: 'Xotira, chaqqonlik, ko‘z sezgirligi va mantiq uchun 29 ta o‘yin, har birida 5 daraja. 3–7 yosh.', ru: '29 игр на память, скорость, внимание и логику, в каждой 5 уровней. 3–7 лет.'},
   who: {uz: 'Kim o‘ynaydi?', ru: 'Кто играет?'}, name: {uz: 'Bolaning ismi', ru: 'Имя ребёнка'}, age: {uz: 'Yoshi', ru: 'Возраст'}, add: {uz: 'Qo‘shish', ru: 'Добавить'},
   none: {uz: 'Ismni yozing, yoshini tanlang va «Qo‘shish»ni bosing', ru: 'Напишите имя, выберите возраст и нажмите «Добавить»'},
   index: {uz: 'IQ ko‘rsatkich', ru: 'IQ-индекс'}, plays: {uz: 'o‘yin', ru: 'игр'}, remove: {uz: 'O‘chirish', ru: 'Удалить'},

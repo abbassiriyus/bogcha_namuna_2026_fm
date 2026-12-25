@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GAMES, TEST_GAMES, addIq, ageLevel, ageOn, foldIq, latestIq, levelsOf, normsOf, playAge, profileOf, scoreOf, validMetrics, type IqRow } from './iq.ts';
+import { ABILITIES, GAMES, TEST_POOL, testGames, addIq, ageLevel, ageOn, foldIq, latestIq, levelsOf, normsOf, playAge, profileOf, scoreOf, validMetrics, type IqRow } from './iq.ts';
 import { empty, reduce, today, type Row, type State } from './model.ts';
 import { roleViewer } from './roles.ts';
 import { AccessDenied, applyAction, visibleState } from './role-state.ts';
@@ -26,7 +26,18 @@ test('points: accuracy and speed against the age; an average child gets about 70
   assert.equal(scoreOf('sequence', 5, { right: 4, wrong: 2, ms: 1, level: 4 }), 78);
   assert.ok(scoreOf('sequence', 5, { right: 0, wrong: 2, ms: 1, level: 0 }) < 30);
   for (const g of GAMES) { const v = scoreOf(g.id, 5, { right: 5, wrong: 1, ms: 20000, level: 3 }); assert.ok(v >= 5 && v <= 100, g.id); }
-  assert.ok(TEST_GAMES.every((id) => GAMES.some((g) => g.id === id)));
+  // every game has its usual pace: an average play (most answers right, the usual pace) gives about 70 at every level
+  for (const g of GAMES) if (g.id !== 'sequence') for (const lv of [1, 3, 5]) {
+    const fast = scoreOf(g.id, lv + 2, { right: 10, wrong: 0, ms: 10 }), slow = scoreOf(g.id, lv + 2, { right: 10, wrong: 0, ms: 3_000_000_000 });
+    assert.equal(fast, 100, g.id); assert.equal(slow, 60, g.id);
+  }
+  assert.equal(new Set(GAMES.map((g) => g.id)).size, GAMES.length);
+  // the test: a game of every ability and a fifth one, never one game twice
+  for (const a of ABILITIES) assert.ok(TEST_POOL[a].length >= 3 && TEST_POOL[a].every((id) => GAMES.some((g) => g.id === id && g.ability === a)), a);
+  const first = <T,>(_: string, items: readonly T[], skip: readonly T[]) => items.find((x) => !skip.includes(x)) as T;
+  const picked = testGames(first);
+  assert.equal(picked.length, 5); assert.equal(new Set(picked).size, 5);
+  assert.deepEqual(picked.slice(0, 4).map((id) => GAMES.find((g) => g.id === id)?.ability), ABILITIES);
   assert.equal(validMetrics({ right: 3, wrong: 0, ms: 1000 }), true);
   assert.equal(validMetrics({ right: -1, wrong: 0, ms: 1000 }), false);
   assert.equal(validMetrics({ right: 3, wrong: 0, ms: 1.5 }), false);
