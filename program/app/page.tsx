@@ -29,6 +29,8 @@ import { UsagePanel } from '../components/usage';
 import { ReportBuilder, LeftChildren } from '../components/report-builder';
 import { HealthPage } from '../components/health';
 import { IqPage } from '../components/iq';
+import { MarginPage } from '../components/margin';
+import { TrendingUp } from 'lucide-react';
 import { CashDesk } from '../components/cash';
 import { StaffTimePage } from '../components/staff-time';
 import { KpiPage } from '../components/kpi';
@@ -47,7 +49,7 @@ import { RoleManager } from '../components/role-manager';
 import { AccessGate,StaffHome,StaffReports } from '../components/account-access';
 import { administrator, noAccess, roleViewer, mayRead, mayWrite, mayAdd, mayOpen, actionAllowed, ledgerSection, productSection, type Viewer } from '../lib/roles';
 import { applyAction, demoWithRoles, visibleState } from '../lib/role-state';
-const nav=[['home','Обзор',LayoutDashboard],['crm','CRM',ContactRound],['calls','Аудио-аналитика',AudioLines],['children','Дети и родители',Users],['groups','Группы',Shapes],['attendance','Посещаемость',CalendarCheck],['tabel','Табель посещаемости',CalendarDays],['finance','Оплата и начисления',Wallet],['cash','Касса',Banknote],['expenses','Расходы',Receipt],['staff','Сотрудники',UserRound],['food','Питание',UtensilsCrossed],['stock','Склад продуктов',Package],['supplies','Хозяйственный склад',SprayCan],['health','Медицинский осмотр',Stethoscope],['reports','Отчёты',ChartNoAxesCombined],['iq','IQ игры',Brain],['settings','Настройки',Settings],['roles','Роли и права',ShieldCheck]] as const;
+const nav=[['home','Обзор',LayoutDashboard],['crm','CRM',ContactRound],['calls','Аудио-аналитика',AudioLines],['children','Дети и родители',Users],['groups','Группы',Shapes],['attendance','Посещаемость',CalendarCheck],['tabel','Табель посещаемости',CalendarDays],['finance','Оплата и начисления',Wallet],['cash','Касса',Banknote],['expenses','Расходы',Receipt],['staff','Сотрудники',UserRound],['food','Питание',UtensilsCrossed],['stock','Склад продуктов',Package],['supplies','Хозяйственный склад',SprayCan],['health','Медицинский осмотр',Stethoscope],['reports','Отчёты',ChartNoAxesCombined],['iq','IQ игры',Brain],['margin','Маржа',TrendingUp],['settings','Настройки',Settings],['roles','Роли и права',ShieldCheck]] as const;
 const labels:Row={charge:'Начисление',payment:'Оплата',credit:'Перерасчёт / скидка',refund:'Возврат',expense:'Расход',salary:'Начисление зарплаты',salarypay:'Выплата зарплаты'};
 function download(name:string,body:BlobPart,type='text/csv;charset=utf-8'){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 // A child's balance from before the program: a debt is a charge, money paid in advance a credit — neither is cash of the period.
@@ -325,6 +327,7 @@ function NurseryApp(){
  {!admin&&page==='home'&&<StaffHome viewer={viewer} go={go}/>}
  {admin&&page==='roles'&&<><RoleManager state={s} act={act} busy={busy} onStaff={()=>go('staff')}/><LoginManager state={s} act={act} busy={busy}/></>}
  {page==='cash'&&<CashDesk onVoid={admin?l=>void adminVoid(s,l,act,tr,money):undefined} s={s} today={today()} balances={admin||read('expenses')?(s.cashTotals??balancesByPaymentMethod(s)):null} canTake={write('cash')||write('finance')} canSpend={write('expenses')} sheet={read('finance')&&read('attendance')} onPay={()=>payment(undefined,'payment')} onPayChild={id=>payment(id,'payment')} onSpend={()=>payment(undefined,'expense')} onChild={read('children')||read('finance')?c=>setModal({kind:'child',row:c}):undefined} onFile={(name,bytes)=>{download(name,bytes,XLSX_TYPE);say('Файл Excel подготовлен');}} onPrint={printPage}/>}
+ {page==='margin'&&<div className="iqmodule"><MarginPage s={s} today={today()} onSkip={admin?kinds=>void act('settings',{...s.settings,marginSkip:kinds}):undefined} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/></div>}
  {page==='iq'&&<div className="iqmodule"><IqPage s={s} today={today()} canWrite={write('iq')} act={act} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/></div>}
  {page==='health'&&<HealthPage s={s} today={today()} canWrite={write('health')} busy={busy} act={act} say={say} onExport={(name,rows)=>{download(name,csv(rows));say('Файл CSV для Excel подготовлен');}}/>}
  {!admin&&page==='reports'&&<StaffReports state={s} month={month} setMonth={setMonth}/>}

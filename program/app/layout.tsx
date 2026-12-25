@@ -7,6 +7,7 @@ import './calls.css';
 import './crm-fms.css';
 import './polish.css';
 import './iq.css';
+import './margin.css';
 export const metadata:Metadata={icons:{icon:'/namuna-logo.png',apple:'/namuna-logo.png'},title:'NAMUNA BABY — забота в порядке',description:'Управление частным детским садом: дети, посещаемость, платежи и команда.'};
 export const viewport={themeColor:'#131f58'};
 

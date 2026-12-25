@@ -19,6 +19,7 @@ export const sections = [
   {id:'health', title:'Медицинский осмотр', detail:'Утренний осмотр детей: температура, кожа, полость рта; журнал для печати'},
   {id:'iq', title:'IQ игры', detail:'Развивающие игры для детей: память, скорость, внимание, логика; IQ-индекс и аналитика'},
   {id:'reports', title:'Отчёты', detail:'Сводные суммы и посещаемость за месяц'},
+  {id:'margin', title:'Маржа', detail:'Доход и расходы каждой группы по дням: посещения, питание, зарплата, аренда, коммунальные'},
 ] as const;
 export type Section = typeof sections[number]['id'];
 export type Level = 'view'|'add'|'edit';

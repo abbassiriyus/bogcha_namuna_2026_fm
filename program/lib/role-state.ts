@@ -2,6 +2,7 @@ import {balancesByPaymentMethod, demo, empty, isPresent, netCharges, paymentMeth
 import {actionAllowed, addableSections, coverageManagerRights, emptyBook, ledgerSection, mayRead, mayWrite, normalizeEmail, productSection, sections, type MonthlySummary, type Rights, type Viewer} from './roles.ts';
 
 import {addSalesDemo} from './crm-demo.ts';
+import {marginFacts} from './margin.ts';
 import {crmScope,rosterScope,scopedCoreAllowed,applyAttendance} from './crm-access.ts';
 import {mutateCrm,applyLedgerLinks} from './crm-actions.ts';
 import {calendarRows,localNow} from './crm-data.ts';
@@ -15,7 +16,7 @@ function parseRights(value:unknown):Rights {
   const rights:Rights={};
   for(const [key,level] of Object.entries(value)){
     const section=sections.find(s=>s.id===key);
-    check(section && (level==='view'||level==='edit'||(level==='add'&&addableSections.includes(section.id))) && !(['reports','crmReports','calls'].includes(section.id) && level==='edit'),'Проверьте права роли');
+    check(section && (level==='view'||level==='edit'||(level==='add'&&addableSections.includes(section.id))) && !(['reports','margin','crmReports','calls'].includes(section.id) && level==='edit'),'Проверьте права роли');
     rights[section.id]=level;
   }
   return rights;
@@ -124,7 +125,7 @@ export function visibleState(source:State,viewer:Viewer):State {
   if(read('groups')){
     result.groups=source.groups;
     result.groupSizes=Object.fromEntries(source.groups.map(g=>[g.id,source.children.filter(c=>c.groupId===g.id && c.status==='Посещает').length]));
-  }else if(read('children')||read('attendance')||read('finance')||read('health')||read('cash')||read('iq')){
+  }else if(read('children')||read('attendance')||read('finance')||read('health')||read('cash')||read('iq')||read('margin')){
     result.groups=source.groups.map(g=>pick(g,['id','name']));
   }
   if(read('children'))result.children=source.children;
@@ -166,6 +167,8 @@ export function visibleState(source:State,viewer:Viewer):State {
     result.takerNames=names;
   }
   if(read('reports'))result.summaries=reportSummaries(source);
+  // «Маржа»: sums by group and day, no children's names, no single payments or salaries; the last 13 months
+  if(read('margin')){const d=new Date();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-12);result.margin=marginFacts(source,d.toISOString().slice(0,8)+'01');}
   if(['attendance','finance','expenses','staff','stock','supplies','health','cash'].some(read))result.closed=source.closed;
   crmScope(source,viewer,result);rosterScope(source,viewer,result);
   if(read('health')){const shown=new Set(result.children.map(c=>c.id));result.health=(source.health??[]).filter(h=>shown.has(h.childId));}
