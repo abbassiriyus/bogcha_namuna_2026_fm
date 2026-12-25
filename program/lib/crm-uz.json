@@ -504,5 +504,11 @@
   "Сумма планов каналов": "Kanallar rejalarining yig‘indisi",
   "Записано вручную. Пустое значение — вернуть план по умолчанию.": "Qo‘lda yozilgan. Bo‘sh qoldirsangiz — odatdagi reja qaytadi.",
   "План по умолчанию. Нажмите, чтобы записать свой.": "Odatdagi reja. O‘zingiznikini yozish uchun bosing.",
-  "Канал не найден": "Kanal topilmadi"
+  "Канал не найден": "Kanal topilmadi",
+  "Путь заявки": "Lid yo‘li",
+  "Остальное": "Boshqalar",
+  "О чём говорили": "Nima haqida gaplashildi",
+  "Что записано": "Nima yozilgan",
+  "Разговор ещё не разобран": "Suhbat hali tahlil qilinmagan",
+  "Событий нет": "Hodisalar yo‘q"
 }

@@ -284,3 +284,23 @@ table.debtors small.paidline{display:block;white-space:nowrap}
 .rnp-table td.edit .rnp-cell:hover{background:#ffef9e;box-shadow:inset 0 0 0 1px #e3c44c}
 .rnp-table td.edit.own{background:#ffe98a}.rnp-table td.edit.own .rnp-cell{font-weight:800}
 .rnp-table td.edit input{width:100%;min-height:29px;padding:4px 8px;border:0;border-radius:0;text-align:right;font:inherit;font-weight:700;background:#fff;box-shadow:inset 0 0 0 2px #5a3fd0;outline:0}
+/* the deal's history in its card: the way through the stages, the calls, what was said */
+.lh h3{margin:14px 0 8px}
+.lh-path{list-style:none;display:flex;flex-wrap:wrap;gap:8px 4px;margin:0;padding:10px 12px;border-radius:12px;background:#f6f8fc}
+.lh-path li{display:flex;align-items:center;gap:4px;color:#8a94ab}.lh-path li>span{display:grid;gap:2px;justify-items:start}.lh-path time{padding-left:6px;font-size:11.5px;color:#6b7690}
+.lh-path li.now .crm-stage-label{box-shadow:0 0 0 2px var(--brand-navy)}
+.lh-counts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.lh-counts span{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:9px;background:#f1f3f9;font-size:13px}
+.lh-counts .in{background:#e3f6ec;color:#0b7a45}.lh-counts .out{background:#e4edfd;color:#1d5fd0}.lh-counts .missed{background:#fde8e6;color:#b42318}
+.lh-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lh-list li{display:flex;gap:10px;padding:9px 10px;border:1px solid #e3e8f1;border-left:3px solid var(--lc,#c5cddd);border-radius:10px;background:#fff}
+.lh-list li>i{flex:none;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--lc,#8a94ab) 14%,#fff);color:var(--lc,#56617b)}
+.lh-list li>div{flex:1;min-width:0;display:grid;gap:4px}.lh-list p{margin:0}
+.lh-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.lh-top time{margin-left:auto;font-size:12.5px;color:#5c6980}.lh-top span{font-size:12.5px;color:#56617b}
+.lh-top .lh-result{padding:1px 7px;border-radius:6px;background:#fdefd9;color:#a85f00;font-weight:650}.lh-top .lh-result.ok{background:#e3f6ec;color:#0b7a45}
+.lh-move{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#8a94ab}
+.lh-talk{padding:7px 10px;border-radius:8px;background:#f3f8ff;font-size:14px;line-height:1.45}.lh-note{font-size:13.5px;color:#44506b}.lh-wait{font-size:13px;font-style:italic;color:#8a94ab}
+.lh-foot{display:flex;align-items:center;gap:10px}.lh-foot small{font-size:12.5px;color:#5c6980}.lh-foot button{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.lh-list .k-stage{--lc:#1d5fd0}.lh-list .k-in{--lc:#0b7a45}.lh-list .k-out{--lc:#0b7c78}.lh-list .k-missed{--lc:#b42318}.lh-list .k-task{--lc:#5a3fd0}.lh-list .k-edit{--lc:#a85f00}.lh-list .k-visit{--lc:#c2410c}.lh-list .k-contact{--lc:#0b7c78}
+.lh-list li.quiet{background:#fafbfd}
+.tb-card.click{cursor:pointer}.tb-card.click:hover{box-shadow:0 3px 10px #17275422}
+.lh-path .crm-stage-label,.lh-move .crm-stage-label{color:var(--brand-navy)}.lh-top b{font-weight:700}

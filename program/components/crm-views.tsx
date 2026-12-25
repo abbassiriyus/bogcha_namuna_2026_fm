@@ -109,7 +109,8 @@ export function TaskBoard({x,done}:{x:Ctx;done:(l:Lead,t:Task)=>void}){
  const cols=([['late','Просроченные',(t:Task)=>t.due<x.now],['today','Сегодня',(t:Task)=>t.due>=x.now&&t.due.startsWith(day)],['tomorrow','Завтра',(t:Task)=>t.due.startsWith(tomorrow)],
   ['week','На этой неделе',(t:Task)=>t.due.slice(0,10)>tomorrow&&t.due.slice(0,10)<=weekEnd],['later','Позже',(t:Task)=>t.due.slice(0,10)>tomorrow&&t.due.slice(0,10)>weekEnd]] as const);
  const card=(t:Task)=>{const l=lead(t),late=t.due<x.now,[kind,Icon,tone]=taskKind(t.label);
-  return <article key={t.id} className={'tb-card'+(late?' late':'')}>{late&&<p className="tb-late"><BellRing size={13}/>{tr('Просрочена')}</p>}
+  // the whole card opens the deal with its history (user 25.12: «vazifalarda lid karta bosilganda … ko'rish kerak»)
+  return <article key={t.id} className={'tb-card click'+(late?' late':'')} title={tr('Открыть сделку')} onClick={e=>{if(!(e.target as HTMLElement).closest('button,a'))x.open(l.id)}}>{late&&<p className="tb-late"><BellRing size={13}/>{tr('Просрочена')}</p>}
    <div className="tb-row"><span className={'tb-kind '+tone}><Icon size={12}/>{tr(kind)}</span><time><Clock3 size={12}/>{x.stamp(t.due)}</time></div>
    <div className="tb-row"><strong>{l.name||l.parent||l.phone}</strong><button className="tb-open" aria-label={tr('Открыть сделку')} title={tr('Открыть сделку')} onClick={()=>x.open(l.id)}><ExternalLink size={14}/></button></div>
    {l.phone&&<a className="tb-phone" href={'tel:'+l.phone}>{l.phone}<span><Phone size={12}/></span></a>}

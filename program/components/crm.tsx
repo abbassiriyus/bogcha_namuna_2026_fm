@@ -9,7 +9,8 @@ import {SalesDialog,SalesForm,type SalesAction,type SalesFormSpec} from './crm-f
 import {SalesReport} from './crm-report';
 import {TrialStats} from './trial-stats';
 import {Rnp} from './rnp';
-import {CallCard,ScoreMark} from './calls';
+import {CallCard} from './calls';
+import {LeadHistory} from './crm-history';
 import {callText} from '../lib/calls-text';
 import {Contacts,CrmMenu,DealBoard,Desk,Events,Head,Seg,Staff,TaskBoard,leadFacts,type Ctx} from './crm-views';
 type Tab='desk'|'board'|'tasks'|'contacts'|'calendar'|'report'|'trials'|'rnp'|'staff'|'events';
@@ -98,7 +99,7 @@ export function SalesDesk({s,viewer,act,busy,focus,toCalls,section}:Props){
  {lead.stage==='won'&&read('finance')&&(()=>{const line=firstPayment(s,lead.id);return line&&<details className="crm-receipt"><summary>{tr('Открыть кассовую операцию')}</summary><dl>{[['Первая оплата',money(line.amount)+' '+tr('сум')],['Дата',line.date],['Тип оплаты',paymentMethodLabel(line.method||'',language)],['Номер операции',line.id],['Комментарий',line.note]].filter(([,v])=>v).map(([k,v])=><div key={k}><dt>{tr(k)}</dt><dd>{v}</dd></div>)}</dl></details>})()}
  {nextTask(c,lead.id)&&<div className="crm-next"><Clock3 size={16}/><span>{callText(tr,nextTask(c,lead.id)!.label)} · {stamp(nextTask(c,lead.id)!.due)}</span>{canEdit(lead)&&button('Изменить',()=>openForm('task',lead))}</div>}
  {!!allVisits.filter(v=>v.leadId===lead.id).length&&<><h3>{tr('Визиты')}</h3>{allVisits.filter(v=>v.leadId===lead.id).sort((a,b)=>b.date.localeCompare(a.date)).map(visitRow)}</>}
- <h3>{tr('История заявки')}</h3><ol className="crm-history">{c.events.filter(e=>e.leadId===lead.id).map(e=><li key={e.id}><time>{stamp(e.at)}</time><div><b>{tr(e.label)}</b>{e.note&&<span>{e.note.split(' · ').map(x=>callText(tr,x)).join(' · ')}</span>}{e.callId&&e.label==='Звонок'&&e.note.startsWith('Связались')&&<button className="textbtn crm-call-link" onClick={()=>setCall(e.callId!)}>▶ {tr('Запись и разбор')}<ScoreMark score={e.score}/></button>}<small>{tr(e.actor)}</small></div></li>)}</ol></div></SalesDialog>}
+ <LeadHistory lead={lead} events={c.events.filter(e=>e.leadId===lead.id)} stamp={stamp} play={setCall}/></div></SalesDialog>}
  {call&&<CallCard id={call} s={s} viewer={viewer} onClose={()=>setCall('')}/>}
  {form&&<SalesForm key={JSON.stringify(form)} spec={form} viewer={viewer} s={s} act={act} busy={busy} close={()=>setForm(null)} openLead={showLead} waitlist={(id,groupId)=>setForm({kind:'stage',leadId:id,stage:'wait',groupId})}/>}</div></div>
 }
