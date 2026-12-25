@@ -123,3 +123,32 @@ test('the owner may count a month as another number of days; open months are rec
   assert.throws(()=>run(s,'billing',{mode:'days',days:40}),/от 1 до 31/);
   assert.equal(run(s,'settings',{name:'N',phone:'',address:'',billingDays:5}).settings.billingDays,20);
 });
+
+test('by days: a new price on the card reprices every open month, whole; a closed month stays',()=>{
+  // the current month and the two before it (the rule follows today's date)
+  const now=new Date(),cur=now.toISOString().slice(0,7);
+  const back=(n:number)=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-n,1)).toISOString().slice(0,7);
+  const prev=back(1),old=back(2);
+  let s=nursery();
+  s=run(s,'save',{entity:'children',row:{...s.children[0],start:old+'-01',discount:200000}});
+  s=run(s,'billing',{mode:'days'});
+  s=mark(s,old+'-01');
+  s=run(s,'close',{month:old});
+  for(const d of ['01','02','03'])s=mark(s,prev+'-'+d);
+  s=mark(s,cur+'-01');
+  // 2 600 000 / 25 = 104 000 a day
+  assert.equal(balance(s,'k'),5*104000);
+  // the discount is set to the whole fee: the open months are free, the closed one keeps its 104 000
+  s=run(s,'save',{entity:'children',row:{...s.children[0],discount:2800000}});
+  assert.equal(balance(s,'k'),104000);
+  assert.equal(s.tuition![cur+':k'].rate,0);
+  assert.equal(s.tuition![prev+':k'].rate,0);
+  assert.equal(s.tuition![old+':k'].rate,2600000);
+  // half the fee: 56 000 a day in the open months
+  s=run(s,'save',{entity:'children',row:{...s.children[0],discount:1400000}});
+  assert.equal(balance(s,'k'),104000+4*56000);
+  // saving the card unchanged adds nothing
+  const lines=s.ledger.length;
+  s=run(s,'save',{entity:'children',row:{...s.children[0]}});
+  assert.equal(s.ledger.length,lines);
+});

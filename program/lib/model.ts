@@ -218,6 +218,22 @@ export function visitTerms(s: State, child: Row, day: string) {
  return {plan: dailyPlan, rate: days > 0 ? invoice.amount / days : child.fee - child.discount};
 }
 
+// The card's price (fee − discount) counts from the start: every open month billed by days is recalculated with it, whole
+// (the user, 25.12: «tizim boshidan ham … hozir kiritgan summamiz bo'yicha hisoblasin» — discounts corrected on 22.12 had
+// left December (and an open November) on the old price; a child made free was still billed by the old price).
+// Closed months and months billed per day stay as they were.
+function repriceOpenMonths(s: State, child: Row, id: string, date: string) {
+ if (!billsByDays(s) || child.plan === dailyPlan) return;
+ const rate = child.fee - child.discount;
+ for (const [key, period] of Object.entries(s.tuition ?? {})) {
+  if (!key.endsWith(':' + child.id)) continue;
+  const month = key.slice(0, 7);
+  if (s.closed.includes(month) || month > date.slice(0, 7) || period.plan === dailyPlan || period.rate === rate) continue;
+  const last = lastOfMonth(month);
+  reconcileTuition(s, child, month, {...period, rate}, id + ':' + month, last < date ? last : date, false, 'Перерасчёт: изменена плата за сад или скидка');
+ }
+}
+
 function reconcileTuition(s: State, child: Row, month: string, period: TuitionPeriod, id: string, postingDate: string, issueMonthly: boolean, note?: string) {
  reconcileCharges(s, child, month, period, id, postingDate, issueMonthly, note);
  if (period.plan === dailyPlan || !billsByDays(s)) syncMonthDiscount(s, child, month, period, id, postingDate, note);
@@ -356,6 +372,7 @@ export function reduce(input:State, action:Row, actor:string):State {
    if(group)r.category=group; else delete r.category;
   }
   const i=rows.findIndex(x=>x.id===r.id);if(i<0)rows.push(r);else rows[i]=r;
+  if(p.entity==='children')repriceOpenMonths(s,r,id,date);
  }else if(type==='attendance'){
   requireThat(validDate(p.date)&&p.date<=date,'Нельзя отмечать будущие даты');open(p.date);
   requireThat(Array.isArray(p.children)&&p.children.every((i:string)=>s.children.some(c=>c.id===i)),'Ребёнок не найден');
