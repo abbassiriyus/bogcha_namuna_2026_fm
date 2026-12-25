@@ -27,41 +27,69 @@ const fold = (s) => text(s).toLowerCase().replace(/[’‘ʻʼ`]/g, "'").replace
 /** The products of the app under short codes (P1, P2 …): the AI matches lines to codes, never sees ids. */
 export const productCodes = (products) => Object.fromEntries(products.map((p, i) => ['P' + (i + 1), p]));
 
-export function receiptPrompt(ctx) {
+export function receiptPrompt(ctx, pictures = 1) {
   const codes = productCodes(ctx.products);
   const list = Object.entries(codes).map(([c, p]) => `${c}: ${p.name} [${p.unit || 'шт'}${p.pack ? `, упаковка ${p.pack} ${p.unit}` : ''}${p.store === 'household' ? ', хозтовар' : ''}]`).join('\n') || '(склад пуст)';
-  return `Ты читаешь фотографию кассового чека магазина или рынка в Узбекистане (чек может быть на узбекском (латиница или кириллица) или русском, напечатан или написан от руки). Чек купил сотрудник детского сада «NAMUNA BABY».
+  const many = pictures > 1
+    ? `Тебе прислали ${pictures} фотографий одним сообщением, по порядку (фото 1 … фото ${pictures}).`
+    : 'Тебе прислали одну фотографию.';
+  return `Ты читаешь фотографии кассовых чеков магазинов и рынков в Узбекистане (чек может быть на узбекском (латиница или кириллица) или русском, напечатан или написан от руки). Чеки купили сотрудники детского сада «NAMUNA BABY». ${many}
+Как бывает (так же, как в боте чеков клиники):
+- На одной фотографии может лежать НЕСКОЛЬКО чеков рядом на столе — каждый чек отдельно (слева направо, сверху вниз), строки двух чеков никогда не смешивай.
+- Несколько фотографий одним сообщением — чаще всего ОДИН длинный чек, снятый частями сверху вниз (части немного заходят друг на друга): собери их в один чек — магазин из первой части, строки по порядку, итог и фискальные данные из последней; строка, видная на двух частях (нахлёст: то же название, количество и сумма в конце одной части и в начале следующей), берётся ОДИН раз.
+- Фотографии, где явно разные чеки (другой магазин, другой итог или номер), — отдельные чеки. Если на каждой фотографии одинаково лежат N длинных чеков рядом (сначала верхние половины, потом нижние), k-й слева на каждой фото — части одного чека.
+- Если части не хватает (нет итога ни на одной фото), всё равно прочитай что видно и напиши об этом в "unclear".
+Перед ответом сложи суммы строк каждого чека: они должны дать итог (скидка — минус). Если не сходится — посмотри ещё раз, не пропустил ли строку. Никогда не придумывай цифры.
 Верни ТОЛЬКО JSON без пояснений и без markdown:
-{"isReceipt": true|false, "date": "YYYY-MM-DD" или "", "shop": "название магазина/продавца" или "", "fiscal": "фискальный признак / номер чека" или "", "total": итоговая сумма к оплате в сумах (число),
+{"receipts": [ ...каждый найденный чек... ], "problem": "" или коротко по-узбекски (латиница), что мешает прочитать: "rasm xira", "chek juda uzoqdan olingan", "chekning pastki qismi kesilgan"}
+Каждый чек:
+{"isReceipt": true|false, "pictures": [номера фото, на которых этот чек, например [1,2]], "where": "" если на фото один чек, иначе где он по-узбекски коротко: "chapdan 1-chi", "o‘ngda",
+ "unclear": [места, которые ты не прочитал уверенно, по-узбекски коротко: "5-qator summasi", "jami summa", "chek sanasi"; [] если всё уверенно],
+ "date": "YYYY-MM-DD" или "", "shop": "название магазина/продавца" или "", "fiscal": "фискальный признак / номер чека" или "", "total": итоговая сумма к оплате в сумах (число),
  "category": одна из категорий расходов ниже,
  "items": [{"name": "название строки как в чеке", "count": количество из чека (число: штуки, или вес в кг для весового товара), "packAmount": вес/объём ОДНОЙ штуки если указан в названии (например 300 для «Сариёг 300г»), иначе 0, "packUnit": "г"|"кг"|"мл"|"л"|"шт"|"" — единица packAmount; для весового товара (яблоки 1,25 кг) count=1.25, packAmount=1, packUnit="кг",
    "sum": сумма строки в сумах (число), "product": код товара склада ниже, если это тот же товар (по смыслу, на любом языке: «Сариёг», «Сарёг», «масло сливочное», «sariyog'» — одно и то же), иначе "",
    "stockable": true если это продукт питания или хозтовар для склада сада; false для пакета, услуги, доставки, скидки,
    "newName": короткое понятное название товара для склада без веса и бренда-мусора, на языке чека (например «Сариёг»), "newUnit": "кг"|"л"|"шт" — в чём удобно вести его остаток (масло, мука, крупа, мясо, сахар — кг; молоко, масло растительное — л; яйца, хлеб, хозтовары поштучно — шт), "store": "food"|"household"}]}
-Правила: суммы — целые сумы без копеек и пробелов (12 500,00 → 12500). Если в строке «2 x 16000 = 32000» — count=2, sum=32000. Скидку строкой не добавляй, а учти в total (total — то, что заплачено). Дата чека — дата покупки; год из 2 цифр (25.12.26) — 2026. Если на фото не чек — isReceipt=false.
+Правила: суммы — целые сумы без копеек и пробелов (12 500,00 → 12500). Если в строке «2 x 16000 = 32000» — count=2, sum=32000. Скидку строкой не добавляй, а учти в total (total — то, что заплачено). Дата чека — дата покупки; год из 2 цифр (25.12.26) — 2026. Если на фото нет чека — "receipts": [].
 Сегодня ${ctx.today}.
 Категории расходов: ${(ctx.categories ?? []).join(', ')}. Продукты питания — «Продукты»; моющие, хозяйственное — «Хозтовары».
 Товары склада:
 ${list}`;
 }
 
-/** The photo is read (Claude, else Gemini); the answer is cleaned into {isReceipt, date, shop, fiscal, total, category, items[]}. */
-export async function readReceipt(keys, image, mime, ctx) {
-  if (keys.claude && (CLAUDE_IMAGES.includes(mime) || mime === 'application/pdf')) return claudeReceipt(keys.claude, image, mime, ctx);
-  if (keys.gemini) return geminiReceipt(keys.gemini, image, mime, ctx);
+/**
+ * The photos sent together (one, or a Telegram album) are read in one call (Claude, else Gemini): every receipt found —
+ * several lying side by side on one photo, or one long receipt photographed in parts — cleaned into
+ * {isReceipt, pictures[], where, unclear[], date, shop, fiscal, total, category, items[]}.
+ * files: [{data: base64, mime}] in the order sent.
+ */
+export async function readReceipts(keys, files, ctx) {
+  if (keys.claude && files.every((f) => CLAUDE_IMAGES.includes(f.mime) || f.mime === 'application/pdf')) return claudeReceipts(keys.claude, files, ctx);
+  if (keys.gemini) return geminiReceipts(keys.gemini, files, ctx);
   return { ok: false, status: 400, error: 'AI kaliti (Claude yoki Gemini) sozlanmagan' };
 }
-async function claudeReceipt(key, image, mime, ctx) {
-  const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 180_000 });
-  const file = mime === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: mime, data: image } } : { type: 'image', source: { type: 'base64', media_type: mime, data: image } };
+/** The answer → the receipts on the photos (an old-style single receipt is taken too). */
+export function cleanReading(j, pictures = 1) {
+  const list = Array.isArray(j?.receipts) ? j.receipts : j && typeof j === 'object' && Array.isArray(j.items) ? [j] : [];
+  const receipts = list.slice(0, 12).map((x) => cleanReceipt(x ?? {}, pictures)).filter((x) => x.isReceipt);
+  return { receipts, problem: text(j?.problem, 200) };
+}
+async function claudeReceipts(key, files, ctx) {
+  const client = new Anthropic({ apiKey: key, maxRetries: 2, timeout: 300_000 });
+  const blocks = files.flatMap(({ data, mime }, i) => [
+    ...(files.length > 1 ? [{ type: 'text', text: `Фото ${i + 1}:` }] : []),
+    mime === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: mime, data } } : { type: 'image', source: { type: 'base64', media_type: mime, data } },
+  ]);
   try {
-    const r = await client.beta.messages.create({
-      model: RECEIPT_MODEL, max_tokens: 16000,
+    // streamed: a long receipt in parts can be a long answer
+    const r = await client.beta.messages.stream({
+      model: RECEIPT_MODEL, max_tokens: 32000,
       output_config: { effort: 'medium' },
       // a decline by the safety classifiers is retried on a fallback model inside the same call
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
-      messages: [{ role: 'user', content: [file, { type: 'text', text: receiptPrompt(ctx) }] }],
-    });
+      messages: [{ role: 'user', content: [...blocks, { type: 'text', text: receiptPrompt(ctx, files.length) }] }],
+    }).finalMessage();
     const u = r.usage, spent = { model: RECEIPT_MODEL, tin: u.input_tokens + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), tout: u.output_tokens };
     if (r.stop_reason === 'refusal') return { ok: false, status: 200, error: 'Claude chekni o‘qishdan bosh tortdi', ...spent };
     if (r.stop_reason === 'max_tokens') return { ok: false, status: 200, error: 'Claude javobi juda uzun chiqdi', ...spent };
@@ -69,33 +97,36 @@ async function claudeReceipt(key, image, mime, ctx) {
     let j = null;
     try { j = from >= 0 && to > from ? JSON.parse(text.slice(from, to + 1)) : null; } catch {}
     if (!j || typeof j !== 'object') return { ok: false, status: 502, error: 'AI chekni o‘qiy olmadi — rasmni yana yuboring', ...spent };
-    return { ok: true, receipt: cleanReceipt(j), ...spent };
+    return { ok: true, ...cleanReading(j, files.length), ...spent };
   } catch (e) {
     const why = e instanceof Anthropic.AuthenticationError ? 'Claude kaliti qabul qilinmadi' : e instanceof Anthropic.RateLimitError ? 'Claude: so‘rovlar ko‘p yoki hisobda mablag‘ yo‘q'
       : e instanceof Anthropic.APIConnectionError ? 'Claude bilan aloqa yo‘q' : e instanceof Anthropic.APIError ? `Claude so‘rovni qabul qilmadi (${e.status ?? '?'})` : 'Claude: ' + String(e?.message ?? e).slice(0, 160);
     return { ok: false, status: e instanceof Anthropic.APIError ? Number(e.status ?? 0) : 0, error: why };
   }
 }
-async function geminiReceipt(key, image, mime, ctx) {
+async function geminiReceipts(key, files, ctx) {
+  const parts = files.flatMap(({ data, mime }, i) => [...(files.length > 1 ? [{ text: `Фото ${i + 1}:` }] : []), { inline_data: { mime_type: mime, data } }]);
   const r = await geminiPost(key, RECEIPT_GEMINI, JSON.stringify({
-    contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mime, data: image } }, { text: receiptPrompt(ctx) }] }],
-    generationConfig: { temperature: 0.1, maxOutputTokens: 8000, responseMimeType: 'application/json' },
-  }), 120_000);
+    contents: [{ role: 'user', parts: [...parts, { text: receiptPrompt(ctx, files.length) }] }],
+    generationConfig: { temperature: 0.1, maxOutputTokens: 30000, responseMimeType: 'application/json' },
+  }), 180_000);
   if (!r.ok) return r;
   const raw = (r.data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('').trim(), u = r.data.usageMetadata ?? {};
   let j = null;
   try { j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch {}
   if (!j || typeof j !== 'object') return { ok: false, status: 502, error: 'AI chekni o‘qiy olmadi — rasmni yana yuboring' };
-  return { ok: true, receipt: cleanReceipt(j), model: RECEIPT_GEMINI, tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
+  return { ok: true, ...cleanReading(j, files.length), model: RECEIPT_GEMINI, tin: Number(u.promptTokenCount ?? 0), tout: Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0) };
 }
 
-export function cleanReceipt(j) {
-  const items = (Array.isArray(j.items) ? j.items : []).slice(0, 60).map((it) => ({
+export function cleanReceipt(j, pictures = 1) {
+  const items = (Array.isArray(j.items) ? j.items : []).slice(0, 150).map((it) => ({
     name: text(it?.name, 120), count: num(it?.count) > 0 ? num(it.count) : 1, packAmount: Math.max(0, num(it?.packAmount)), packUnit: unitWord(it?.packUnit),
     sum: Math.max(0, Math.round(num(it?.sum))), product: /^P\d{1,4}$/.test(String(it?.product ?? '').trim()) ? String(it.product).trim() : '',
     stockable: it?.stockable !== false, newName: text(it?.newName || it?.name, 60), newUnit: ['кг', 'л', 'шт'].includes(it?.newUnit) ? it.newUnit : 'шт', store: it?.store === 'household' ? 'household' : 'food',
   })).filter((it) => it.name && it.sum > 0);
-  return { isReceipt: j.isReceipt !== false && items.length > 0, date: /^\d{4}-\d\d-\d\d$/.test(String(j.date ?? '')) ? j.date : '', shop: text(j.shop, 80), fiscal: text(j.fiscal, 40),
+  const pics = [...new Set((Array.isArray(j.pictures) ? j.pictures : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= pictures))].sort((a, b) => a - b);
+  return { isReceipt: j.isReceipt !== false && items.length > 0, pictures: pics.length ? pics : Array.from({ length: pictures }, (_, i) => i + 1), where: text(j.where, 40),
+    unclear: (Array.isArray(j.unclear) ? j.unclear : []).map((u) => text(u, 60)).filter(Boolean).slice(0, 8), date: /^\d{4}-\d\d-\d\d$/.test(String(j.date ?? '')) ? j.date : '', shop: text(j.shop, 80), fiscal: text(j.fiscal, 40),
     total: Math.max(0, Math.round(num(j.total))), category: text(j.category, 60), items };
 }
 
@@ -125,6 +156,7 @@ export function planReceipt(rc, ctx, { draftId, who, withNew = false }) {
   if ((ctx.closed ?? []).includes(date.slice(0, 7))) warnings.push(`${date.slice(0, 7)} oyi yopilgan: dasturda oyni ochmaguncha kiritilmaydi`);
   const itemsSum = rc.items.reduce((v, it) => v + it.sum, 0), total = rc.total > 0 ? rc.total : itemsSum;
   if (rc.total > 0 && Math.abs(itemsSum - rc.total) > Math.max(1000, rc.total * 0.02)) warnings.push(`Qatorlar yig‘indisi ${money(itemsSum)}, chek jami ${money(rc.total)} — xarajatga chek jami yoziladi`);
+  if (rc.unclear?.length) warnings.push(`AI aniq o‘qiy olmagan joylar: ${rc.unclear.join(', ')} — rasmdan tekshiring`);
   const category = (ctx.categories ?? []).find((c) => fold(c) === fold(rc.category)) ?? 'Продукты';
   const shop = rc.shop || 'chek', note = `Чек ${shop} ${date.split('-').reverse().join('.')}`;
   const right = (store) => ctx.rights?.[store === 'household' ? 'supplies' : 'stock'];
@@ -183,5 +215,8 @@ export function planText(plan, { done = false, duplicate = '' } = {}) {
   return out.join('\n').slice(0, 3900);
 }
 
-/** One key per receipt, to notice the same receipt sent twice. */
-export const receiptKey = (rc) => [rc.date, rc.total, fold(rc.shop), fold(rc.fiscal)].join('|');
+/**
+ * One key per receipt, to notice the same receipt sent twice: its date, total and shop. The receipt number is left out —
+ * the AI takes it from «Чек №» on one photo and from «ФП» on another (seen 25.12 with the same receipt photographed twice).
+ */
+export const receiptKey = (rc) => [rc.date, rc.total, fold(rc.shop)].join('|');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cleanReceipt, lineQty, planReceipt, planText, receiptPrompt } from './receipts.mjs';
+import { cleanReading, cleanReceipt, lineQty, planReceipt, planText, receiptPrompt } from './receipts.mjs';
 
 const ctx = {
   today: '2026-12-25', closed: ['2026-11'], categories: ['Продукты', 'Хозтовары', 'Прочее'],
@@ -106,4 +106,36 @@ test('lines typed by hand name the product by id with the amount in its unit; a 
   assert.deepEqual(plan.onlyExpense.map((l) => [l.name, l.why]), [['Мыло', 'omborga yozish huquqi yo‘q'], ['Олма', 'mahsulot omborda topilmadi'], ['Такси', 'ombor uchun emas']]);
   assert.equal(plan.actions[0].payload.amount, 47000);
   assert.equal(plan.stock[0].productId, 'butter-kg');
+});
+
+test('photos sent together give every receipt found, each with its pictures and place; an old single answer still reads', () => {
+  const two = cleanReading({ problem: ' rasm xira ', receipts: [
+    { pictures: [1, 2, 9, 2], where: 'chapdan 1-chi', unclear: ['5-qator summasi', ''], date: '2026-12-24', total: 30000, items: [{ name: 'Guruch', count: 2, sum: 30000 }] },
+    { pictures: [], date: '2026-12-24', total: 5000, items: [{ name: 'Non', sum: 5000 }] },
+    { isReceipt: false, items: [{ name: 'X', sum: 1 }] },
+    { items: [] },
+  ] }, 3);
+  assert.equal(two.receipts.length, 2);
+  assert.deepEqual(two.receipts.map((r) => r.pictures), [[1, 2], [1, 2, 3]]);
+  assert.equal(two.receipts[0].where, 'chapdan 1-chi');
+  assert.deepEqual(two.receipts[0].unclear, ['5-qator summasi']);
+  assert.equal(two.problem, 'rasm xira');
+  const old = cleanReading({ date: '2026-12-24', total: 100, items: [{ name: 'A', sum: 100 }] });
+  assert.deepEqual([old.receipts.length, old.receipts[0].pictures], [1, [1]]);
+  assert.equal(cleanReading({ receipts: [] }).receipts.length, 0);
+  assert.equal(cleanReading('nonsense').receipts.length, 0);
+});
+
+test('places the AI could not read for sure warn the person who confirms', () => {
+  const rc = receipt({ unclear: ['jami summa', '3-qator'] });
+  const plan = planReceipt(rc, ctx, { draftId: 'aabbccddee', who: 'X' });
+  assert.ok(plan.warnings.some((w) => w.includes('jami summa, 3-qator')));
+});
+
+test('the prompt says how many photos came and how parts and side-by-side receipts are read', () => {
+  const p = receiptPrompt(ctx, 3);
+  assert.match(p, /3 фотографий/);
+  assert.match(p, /ОДИН длинный чек/);
+  assert.match(p, /НЕСКОЛЬКО чеков/);
+  assert.match(receiptPrompt(ctx), /одну фотографию/);
 });

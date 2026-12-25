@@ -385,7 +385,7 @@ http.createServer(async (req, res) => {
         if (get && p === 'receipts/list') { if (!confirmer) return send(res, 403, { error: 'Недостаточно прав для этого действия' }); const c = await ctxOf(); return send(res, 200, { categories: c.categories, today: c.today, products: c.products, receipts: bot.list(c, q.get('all') === '1') }); }
         if (get && p === 'receipts/photo') {
           if (!confirmer) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
-          const ph = bot.photo(q.get('id'));
+          const ph = bot.photo(q.get('id'), q.get('n'));
           if (!ph) return send(res, 404, { error: 'Фото не найдено' });
           res.writeHead(200, { 'Content-Type': ph.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
           return fs.createReadStream(ph.file).pipe(res);

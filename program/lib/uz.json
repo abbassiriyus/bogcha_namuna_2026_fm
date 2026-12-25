@@ -1343,5 +1343,8 @@
   "Добавить строку": "Qator qo‘shish",
   "Сумма строк": "Qatorlar summasi",
   "Взять как сумму расхода": "Xarajat summasi qilib olish",
-  "Без названия": "Nomsiz"
+  "Без названия": "Nomsiz",
+  "Частей": "Qismlar",
+  "Такой же чек уже ждёт подтверждения (прислан": "Xuddi shu chek tasdiq kutmoqda (yuborilgan",
+  "подтвердите один, другой отклоните": "bittasini tasdiqlang, ikkinchisini rad eting"
 }

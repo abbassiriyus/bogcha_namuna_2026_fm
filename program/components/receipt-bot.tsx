@@ -14,7 +14,7 @@ type Status = {on: boolean; username: string; error: string; tokenSet: boolean; 
 type Code = {code: string; link: string; minutes: number};
 type Line = {name: string; amount?: string; sum: number; isNew?: boolean; why?: string; productId?: string; qty?: number; entered?: {qty: number; key: string; factor: number}};
 type Plan = {date: string; total: number; category: string; shop: string; stock: Line[]; onlyExpense: Line[]; newOnes: string[]; warnings: string[]; canNew: boolean};
-type Item = {id: string; at: string; sender: string; status: string; error: string; dup: string; decidedBy: string; decidedAt: string; note: string; plan: Plan | null};
+type Item = {id: string; at: string; sender: string; status: string; error: string; dup: string; twin: string; photos: number; where: string; decidedBy: string; decidedAt: string; note: string; plan: Plan | null};
 type List = {categories: string[]; today: string; products: Row[]; receipts: Item[]};
 // a line of the hand editor: a warehouse product with an amount in a chosen unit, or a name only (expense only)
 type Draft = {productId: string; name: string; amount: string; unit: string; sum: string};
@@ -117,12 +117,14 @@ function ReceiptCard({item, categories, products, working, money, tr, onConfirm,
   const [category, setCategory] = useState(p?.category ?? 'Продукты');
   const [total, setTotal] = useState(groupDigits(p?.total ?? ''));
   const [withNew, setWithNew] = useState(false);
-  const photo = '/api/calls/receipts/photo?id=' + encodeURIComponent(item.id);
+  // a long receipt photographed in parts: every part, in order
+  const photos = Array.from({length: Math.max(1, item.photos || 1)}, (_, n) => '/api/calls/receipts/photo?id=' + encodeURIComponent(item.id) + (n ? '&n=' + n : ''));
   const kinds = categories.includes(category) ? categories : [category, ...categories];
   return <article className={'receiptcard ' + item.status}>
-    <a className="receiptphoto" href={photo} target="_blank" rel="noreferrer" title={tr('Открыть фото чека')}><img src={photo} alt={tr('Фото чека')} loading="lazy"/></a>
+    <div className="receiptphoto">{photos.map((src, n) => <a key={n} href={src} target="_blank" rel="noreferrer" title={tr('Открыть фото чека')}><img src={src} alt={tr('Фото чека') + (photos.length > 1 ? ' ' + (n + 1) : '')} loading="lazy"/></a>)}
+      {photos.length > 1 && <small className="muted">{tr('Частей')}: {photos.length}</small>}</div>
     <div className="receiptbody">
-      <div className="receipttop"><strong>{p?.shop || tr('Чек')}</strong><span className={'badge ' + (waiting ? 'orange' : item.status === 'done' ? 'green' : '')}>{tr(statusText[item.status] ?? item.status)}</span>
+      <div className="receipttop"><strong>{p?.shop || tr('Чек')}</strong>{item.where && <span className="badge">📍 {item.where}</span>}<span className={'badge ' + (waiting ? 'orange' : item.status === 'done' ? 'green' : '')}>{tr(statusText[item.status] ?? item.status)}</span>
         <small className="muted">{tr('Прислал')}: {item.sender} · {item.at}{item.decidedBy ? ' · ' + item.decidedBy + ' ' + item.decidedAt : ''}</small></div>
       {!p && <p className="debttext">{tr('AI не прочитал чек')}{item.error ? ': ' + item.error : ''}</p>}
       {p && !hand && <>
@@ -130,6 +132,7 @@ function ReceiptCard({item, categories, products, working, money, tr, onConfirm,
         {p.onlyExpense.length > 0 && <div className="receiptlines"><small>{tr('Только в расходе (нет на складе)')}</small><ul>{p.onlyExpense.map((l, i) => <li key={i}><span>{l.name}{l.why ? <em className="muted"> · {l.why}</em> : ''}</span><b>{money(l.sum)}</b></li>)}</ul></div>}
         {waiting && p.warnings.map((w, i) => <p key={i} className="warntext">⚠️ {w}</p>)}
         {waiting && item.dup && <p className="warntext">⚠️ {tr('Такой же чек уже подтверждён')} {item.dup}</p>}
+        {waiting && item.twin && <p className="warntext">⚠️ {tr('Такой же чек уже ждёт подтверждения (прислан')} {item.twin}) — {tr('подтвердите один, другой отклоните')}</p>}
         {!waiting && <p><b>{tr('Расход')}: {money(p.total)} {tr('сум')}</b> · {p.category} · {p.date}</p>}
       </>}
       {item.note && <p className="muted">{tr('Причина')}: {item.note}</p>}
