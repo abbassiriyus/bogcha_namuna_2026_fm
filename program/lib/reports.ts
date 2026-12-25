@@ -1,4 +1,5 @@
 import { balance, lastInPrice, productStore, stockBalance, type Row, type State } from './model.ts';
+import { moveSum, roundQty } from './units.ts';
 
 // Reports built on demand for a period (from - to, both included) and downloaded as CSV for Excel.
 // Every report is a table: headings, rows, and the columns whose text is an interface word to translate.
@@ -46,9 +47,9 @@ function turnover(s: State, o: ReportOptions, store: 'food' | 'household'): Repo
     const inside = moves.filter(m => within(m.date, o));
     const sumOf = (kind: string, f: (m: Row) => number) => inside.filter(m => m.kind === kind).reduce((v, m) => v + f(m), 0);
     const inQty = sumOf('in', m => m.qty), outQty = sumOf('out', m => m.qty);
-    const end = before + inQty - outQty;
-    return [product.name, product.category ?? '', product.unit ?? '', before, inQty, Math.round(sumOf('in', m => m.qty * m.price)),
-      outQty, Math.round(sumOf('out', m => m.qty * m.price)), end, Math.round(end * lastInPrice(s, product.id))];
+    const end = roundQty(before + inQty - outQty);
+    return [product.name, product.category ?? '', product.unit ?? '', roundQty(before), roundQty(inQty), sumOf('in', moveSum),
+      roundQty(outQty), sumOf('out', moveSum), end, Math.round(end * lastInPrice(s, product.id))];
   });
   const add = (i: number) => rows.reduce((sum, r) => sum + Number(r[i]), 0);
   return {
@@ -62,14 +63,14 @@ function stockMoves(s: State, o: ReportOptions, stores: Set<string>): Report {
   const rows = s.stock.filter(m => within(m.date, o)).map(m => ({ m, p: s.products.find(p => p.id === m.productId) }))
     .filter(({ p }) => p && stores.has(productStore(p)))
     .sort((a, b) => a.m.date.localeCompare(b.m.date))
-    .map(({ m, p }) => [m.date, storeName(p), p!.name, m.kind === 'in' ? 'Приход' : 'Списание', m.qty, p!.unit ?? '', m.price, Math.round(m.qty * m.price), m.note ?? '']);
+    .map(({ m, p }) => [m.date, storeName(p), p!.name, m.kind === 'in' ? 'Приход' : 'Списание', m.qty, p!.unit ?? '', Math.round(m.price * 100) / 100, moveSum(m), m.note ?? '']);
   return { title: 'Склады: все движения за период', headings: ['Дата', 'Склад', 'Наименование', 'Операция', 'Количество', 'Единица измерения', 'Цена за единицу', 'Сумма', 'Примечание'], rows, translate: [1, 3, 5] };
 }
 
 function stockNow(s: State, stores: Set<string>): Report {
   const rows = s.products.filter(p => stores.has(productStore(p))).map(p => {
     const left = stockBalance(s, p.id), price = lastInPrice(s, p.id);
-    return [storeName(p), p.name, p.category ?? '', left, p.unit ?? '', p.minimum ?? 0, price, Math.round(left * price), left < (p.minimum ?? 0) ? 'Нужно заказать' : 'В наличии'];
+    return [storeName(p), p.name, p.category ?? '', left, p.unit ?? '', p.minimum ?? 0, Math.round(price * 100) / 100, Math.round(left * price), left < (p.minimum ?? 0) ? 'Нужно заказать' : 'В наличии'];
   });
   return { title: 'Склады: текущие остатки', headings: ['Склад', 'Наименование', 'Группа товаров', 'Остаток', 'Единица измерения', 'Минимум', 'Цена прихода', 'Стоимость остатка, сум', 'Статус'], rows, translate: [0, 2, 4, 8], total: ['Итого', '', '', '', '', '', '', rows.reduce((v, r) => v + Number(r[7]), 0), ''] };
 }

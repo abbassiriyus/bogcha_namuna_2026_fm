@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Download, Flower2, MoreHorizontal, Plus, Search } from 'lucide-react';
 import { useInterface } from '../lib/language';
 import { lastInPrice, productGroup, productGroupKey, productGroupLabel, productStore, stockBalance, type Row, type State, type Store } from '../lib/model';
+import { amountText, moveAmountText, moveSum, packSize, packsText, packText, productUnit } from '../lib/units';
 
 // The food warehouse and the household warehouse are the same screen over different products.
 export const warehouseText = {
@@ -55,14 +56,18 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
   const shownIds = new Set(shown.map(product => product.id));
   const focused = only && shownIds.has(only) ? products.find(product => product.id === only) : undefined;
   const moves = s.stock.filter(move => focused ? move.productId === focused.id : shownIds.has(move.productId)).reverse();
-  const total = (kind: string) => moves.filter(move => move.kind === kind).reduce((sum, move) => sum + move.qty * move.price, 0);
+  const total = (kind: string) => moves.filter(move => move.kind === kind).reduce((sum, move) => sum + moveSum(move), 0);
+  const productOf = (id: string) => products.find(product => product.id === id);
+  // the balance as a person reads it: «600 г · 2 пачка»
+  const left = (product: Row) => { const q = stockBalance(s, product.id), packs = packsText(product, q, tr); return amountText(product, q, tr) + (packs && q > 0 ? ' · ' + packs : ''); };
+  const perUnit = (product: Row | undefined, price: number) => money(Math.round(price)) + tr(' сум') + ' / ' + tr(productUnit(product));
   const groupLabel = (product: Row) => productGroup(product) ? productGroupLabel(productGroup(product), language) : '';
   const filtered = Boolean(chosen || status || wanted);
 
   function exportList() {
     onExport(['Наименование', 'Группа', 'Остаток', 'Единица измерения', 'Минимум', 'Цена прихода', 'Стоимость остатка', 'Статус'],
       shown.map(product => [product.name, groupLabel(product), stockBalance(s, product.id), tr(product.unit ?? ''), product.minimum,
-        lastInPrice(s, product.id), stockBalance(s, product.id) * lastInPrice(s, product.id), tr(low(product) ? 'Нужно заказать' : 'В наличии')]));
+        Math.round(lastInPrice(s, product.id)), Math.round(stockBalance(s, product.id) * lastInPrice(s, product.id)), tr(low(product) ? 'Нужно заказать' : 'В наличии')]));
   }
 
   return <>
@@ -87,11 +92,11 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
         <table>
           <thead><tr><th>{tr(text.item)}</th><th>{tr('Группа товаров')}</th><th>{tr('Остаток')}</th><th>{tr('Минимум')}</th><th>{tr('Цена прихода')}</th><th>{tr('Статус')}</th><th></th></tr></thead>
           <tbody>{shown.map(product => <tr key={product.id} className={focused?.id === product.id ? 'selected' : ''}>
-            <td><button className="textbtn" type="button" title={tr('Показать приход и списание этого товара')} onClick={() => setOnly(focused?.id === product.id ? '' : product.id)}><strong>{product.name}</strong></button></td>
+            <td><button className="textbtn" type="button" title={tr('Показать приход и списание этого товара')} onClick={() => setOnly(focused?.id === product.id ? '' : product.id)}><strong>{product.name}</strong></button>{packSize(product) > 0 && <small className="muted block">{tr(product.packName || 'упак.')} = {packText(product, tr)}</small>}</td>
             <td>{groupLabel(product) || <span className="muted">—</span>}</td>
-            <td>{stockBalance(s, product.id)} {tr(product.unit ?? '')}</td>
+            <td>{left(product)}</td>
             <td>{product.minimum} {tr(product.unit ?? '')}</td>
-            <td>{lastInPrice(s, product.id) ? money(lastInPrice(s, product.id)) + tr(' сум') : <span className="muted">—</span>}</td>
+            <td>{lastInPrice(s, product.id) ? perUnit(product, lastInPrice(s, product.id)) : <span className="muted">—</span>}</td>
             <td><span className={'badge ' + (low(product) ? 'orange' : 'green')}>{tr(low(product) ? 'Нужно заказать' : 'В наличии')}</span></td>
             <td>{canWrite && <span className="rowactions"><button className="textbtn" type="button" onClick={() => onMove('in', product.id)}>{tr('Приход')}</button><button className="textbtn" type="button" disabled={stockBalance(s, product.id) <= 0} onClick={() => onMove('out', product.id)}>{tr('Списание')}</button><button className="iconbtn" onClick={() => onEdit(product)} aria-label={tr(text.editItem)}><MoreHorizontal/></button></span>}</td>
           </tr>)}</tbody>
@@ -112,8 +117,8 @@ export function Warehouse({s, store, canWrite, onAdd, onEdit, onMove, onExport}:
         <table>
           <thead><tr><th>{tr('Дата')}</th><th>{tr(text.item)}</th><th>{tr('Операция')}</th><th>{tr('Количество')}</th><th>{tr('Цена за единицу')}</th><th>{tr('Сумма')}</th><th>{tr('Примечание')}</th></tr></thead>
           <tbody>{moves.map(move => <tr key={move.id}>
-            <td>{move.date}</td><td>{products.find(product => product.id === move.productId)?.name}</td>
-            <td>{tr(move.kind === 'in' ? 'Приход' : 'Списание')}</td><td>{move.qty} {tr(products.find(product => product.id === move.productId)?.unit ?? '')}</td><td>{money(move.price)}{tr(' сум')}</td><td>{money(move.qty * move.price)}{tr(' сум')}</td><td>{move.note}</td>
+            <td>{move.date}</td><td>{productOf(move.productId)?.name}</td>
+            <td>{tr(move.kind === 'in' ? 'Приход' : 'Списание')}</td><td>{moveAmountText(productOf(move.productId), move, tr)}{move.entered?.key === 'pack' && <small className="muted block">= {amountText(productOf(move.productId), move.qty, tr)}</small>}</td><td>{perUnit(productOf(move.productId), move.price)}</td><td>{money(moveSum(move))}{tr(' сум')}</td><td>{move.note}</td>
           </tr>)}
           {moves.length > 0 && <><tr className="totalrow"><td>{tr('Итого')}: {tr('Приход')}</td><td></td><td></td><td></td><td></td><td>{money(total('in'))}{tr(' сум')}</td><td></td></tr>
             <tr className="totalrow"><td>{tr('Итого')}: {tr('Списание')}</td><td></td><td></td><td></td><td></td><td>{money(total('out'))}{tr(' сум')}</td><td></td></tr></>}</tbody>

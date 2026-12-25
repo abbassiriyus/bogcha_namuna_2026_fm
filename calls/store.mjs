@@ -47,7 +47,7 @@ export function openStore(dir) {
     db, dir,
     settings() { const s = json('settings.json', {}); return { ...DEFAULTS, ...s, pbx: { ...DEFAULTS.pbx, ...(s.pbx ?? {}) }, ext: { ...(s.ext ?? {}) } }; },
     saveSettings(s) { save('settings.json', s); },
-    keys() { const k = json('keys.json', {}); return { gemini: String(k.gemini ?? '').trim(), claude: String(k.claude ?? '').trim() }; },
+    keys() { const k = json('keys.json', {}); return { gemini: String(k.gemini ?? '').trim(), claude: String(k.claude ?? '').trim(), telegram: String(k.telegram ?? '').trim() }; },
     saveKeys(k) { save('keys.json', { ...json('keys.json', {}), ...k, at: new Date().toISOString() }); },
     /** The word the app and this service know each other by (the app gets it at its start, see start-app.cmd). */
     secret() {

@@ -11,6 +11,7 @@ import { advise, speak, namesIn, codesIn, ADVISE_MODEL, SPEAK_MODEL } from './ad
 import { pbxOf, onlinePbx, clicalls, moizvonki, mzHost, ours, PBX_KINDS } from './pbx.mjs';
 import { gemHear, gemCheck, claudeJson, claudeCheck, graderSystem, parseReview, tokensCost, waitable, MIME, GRADE_MODELS, CRITERIA, TYPES, RESULTS, OBJECTIONS, SOURCES, TOPICS } from './ai.mjs';
 import { callStats } from './stats.mjs';
+import { receiptBot } from './tgbot.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.NAMUNA_CALLS_PORT || 8793);
@@ -41,6 +42,21 @@ async function hook(method, body) {
   if (!r.ok) throw new Error('приложение: HTTP ' + r.status);
   return r.json();
 }
+// ───── the receipts bot (tgbot.mjs): what the person may write, and writing the confirmed receipt as that person ─────
+const asPerson = (person) => ({ 'x-namuna-calls': SECRET, 'x-namuna-person-id': person.id, 'x-namuna-person-email': person.email });
+const bot = receiptBot({ store, log, spend: (...x) => store.spend(...x), cost: tokensCost, app: {
+  async context(person) {
+    const r = await fetch(APP + '/api/calls-hook?receipt=1', { headers: asPerson(person), signal: AbortSignal.timeout(30_000) });
+    if (!r.ok) throw Object.assign(new Error('приложение: HTTP ' + r.status), { status: r.status });
+    return r.json();
+  },
+  async apply(person, actions) {
+    const r = await fetch(APP + '/api/calls-hook', { method: 'POST', headers: { ...asPerson(person), 'Content-Type': 'application/json' }, body: JSON.stringify({ receipt: { person, actions } }), signal: AbortSignal.timeout(30_000) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok && j.ok ? { ok: true } : { ok: false, error: j.error || 'HTTP ' + r.status };
+  },
+} });
+
 let refAt = 0, ref = { name: 'NAMUNA BABY', text: '' };
 async function reference() {
   if (Date.now() - refAt < 600_000) return ref;
@@ -347,6 +363,30 @@ http.createServer(async (req, res) => {
       log('dial', user.code, to.slice(0, 6) + '…');
       return send(res, 200, { ok: true });
     }
+    // «Чеки через Telegram» on «Расходы и касса»: anyone who may write expenses links his own Telegram; the owner sets the bot
+    if (p === 'receipts' || p.startsWith('receipts/')) {
+      if (!a.receipts) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+      const person = { id: String(req.headers['oai-authenticated-user-id']), email: String(req.headers['oai-authenticated-user-email']) };
+      const status = () => ({ ...bot.info(), tokenSet: !!store.keys().telegram, ai: !!store.keys().gemini, admin: a.admin, linked: bot.linked(person) });
+      if (get && p === 'receipts') return send(res, 200, status());
+      if (get) return send(res, 404, { error: 'Не найдено' });
+      const b = JSON.parse((await readBody(req, 2000)).toString('utf8') || '{}');
+      if (p === 'receipts/link') {
+        if (!bot.info().on) return send(res, 400, { error: 'Бот ещё не подключён' });
+        return send(res, 200, bot.linkCode(person, a.name || person.email));
+      }
+      if (p === 'receipts/unlink') { bot.unlink(person); return send(res, 200, status()); }
+      if (p === 'receipts/token') {
+        if (!a.admin) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
+        const token = String(b?.token ?? '').trim(), old = store.keys().telegram;
+        if (token && !/^\d{5,15}:[A-Za-z0-9_-]{30,60}$/.test(token)) return send(res, 400, { error: 'Проверьте токен: его выдаёт @BotFather, вид 123456789:AA…' });
+        try { await bot.start(token); } catch (e) { await bot.start(old).catch(() => {}); return send(res, 400, { error: 'Telegram не принял токен' + (e.code === 401 ? '' : ': ' + e.message) }); }
+        store.saveKeys({ telegram: token });
+        log('receipts bot token', token ? 'set' : 'removed');
+        return send(res, 200, status());
+      }
+      return send(res, 404, { error: 'Не найдено' });
+    }
     // a seller without the analytics right sees the calls of his own leads only
     const full = a.admin || a.calls, mine = full ? null : a.leads ?? [];
     if (!full && !mine.length) return send(res, 403, { error: 'Недостаточно прав для этого действия' });
@@ -451,4 +491,9 @@ http.createServer(async (req, res) => {
     if (!e.status) log('request failed:', e.message);
     if (!res.headersSent) send(res, e.status ?? 500, { error: e.status ? e.message : 'Ошибка сервиса звонков' });
   }
-}).listen(PORT, '127.0.0.1', () => { log(`namuna-calls on 127.0.0.1:${PORT} -> app ${APP}`); setInterval(tick, 20_000); setTimeout(tick, 2000); });
+}).listen(PORT, '127.0.0.1', () => {
+  log(`namuna-calls on 127.0.0.1:${PORT} -> app ${APP}`); setInterval(tick, 20_000); setTimeout(tick, 2000);
+  // NAMUNA_RECEIPT_BOT=0 on a test copy: one bot token answers in one place only
+  const token = store.keys().telegram;
+  if (token && process.env.NAMUNA_RECEIPT_BOT !== '0') bot.start(token).catch((e) => log('receipts bot not started:', e.message));
+});

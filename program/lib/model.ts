@@ -13,7 +13,7 @@ export const empty=():State=>({children:[],groups:[],staff:[],ledger:[],attendan
 export const balance=(s:State,id:string)=>s.ledger.filter(x=>x.childId===id&&!x.void).reduce((v,x)=>v+(['charge','refund'].includes(x.type)?x.amount:['payment','credit'].includes(x.type)?-x.amount:0),0);
 // The price of the latest receipt of a product: a write-off is valued at it unless the user types another one.
 export const lastInPrice=(s:State,id:string)=>{for(let i=s.stock.length-1;i>=0;i--){const m=s.stock[i];if(m.productId===id&&m.kind==='in')return Number(m.price)||0;}return 0;};
-export const stockBalance=(s:State,id:string)=>s.stock.filter(x=>x.productId===id).reduce((v,x)=>v+(x.kind==='in'?x.qty:-x.qty),0);
+export const stockBalance=(s:State,id:string)=>Math.round(s.stock.filter(x=>x.productId===id).reduce((v,x)=>v+(x.kind==='in'?x.qty:-x.qty),0)*1e6)/1e6;
 const str=(v:any,max=200)=>typeof v==='string'&&v.length<=max;
 function requireThat(ok:any,msg:string):asserts ok {if(!ok)throw new Error(msg)}
 const pick=(row:Row,keys:string[])=>Object.fromEntries(keys.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
@@ -370,6 +370,13 @@ export function reduce(input:State, action:Row, actor:string):State {
    if(store==='household')r.store=store; else delete r.store;
    const group=recordProductGroup(s,store,r.category);
    if(group)r.category=group; else delete r.category;
+   // a pack (lib/units.ts): how much of the product's unit is in one, e.g. 0.3 кг of butter; empty or 0 — sold loose
+   if(r.pack===undefined||r.pack===''||r.pack===null||r.pack===0){delete r.pack;delete r.packName;}
+   else{
+    requireThat(Number.isFinite(r.pack)&&r.pack>0&&r.pack<=100000,'Проверьте размер упаковки');
+    r.pack=Math.round(r.pack*1e6)/1e6;
+    if(typeof r.packName==='string'&&r.packName.trim()){requireThat(r.packName.trim().length<=20,'Название упаковки — до 20 символов');r.packName=cleanMethod(r.packName);}else delete r.packName;
+   }
   }
   const i=rows.findIndex(x=>x.id===r.id);if(i<0)rows.push(r);else rows[i]=r;
   if(p.entity==='children')repriceOpenMonths(s,r,id,date);
@@ -565,7 +572,11 @@ export function reduce(input:State, action:Row, actor:string):State {
   for(const l of s.crm?.leads??[])if(l.childId===c.id)delete l.childId;
  }else if(type==='stock'){
   requireThat(s.products.some(x=>x.id===p.productId),'Выберите продукт');requireThat(Number.isFinite(p.qty)&&p.qty>0,'Укажите количество');requireThat(['in','out'].includes(p.kind),'Неверная операция');requireThat(validDate(p.date),'Проверьте дату');open(p.date);
-  requireThat(Number.isFinite(p.price)&&p.price>=0&&str(p.note,1000),'Проверьте цену');if(p.kind==='out')requireThat(stockBalance(s,p.productId)>=p.qty,'Недостаточный остаток');s.stock.push({...p,id});
+  requireThat(Number.isFinite(p.price)&&p.price>=0&&str(p.note,1000),'Проверьте цену');if(p.kind==='out')requireThat(stockBalance(s,p.productId)>=p.qty-1e-9,'Недостаточный остаток');
+  // typed in packs or grams (lib/units.ts movementOf): the money of the line is kept as typed, and must agree with qty × price
+  if(p.sum!==undefined)requireThat(Number.isSafeInteger(p.sum)&&p.sum>=0&&p.sum<=1e12&&Math.abs(p.qty*p.price-p.sum)<=1+p.sum*1e-6,'Проверьте сумму');
+  if(p.entered!==undefined){const e=p.entered;requireThat(e&&typeof e==='object'&&Number.isFinite(e.qty)&&e.qty>0&&['pack','small'].includes(e.key)&&Number.isFinite(e.factor)&&e.factor>0&&Math.abs(e.qty*e.factor-p.qty)<=1e-6*Math.max(1,p.qty),'Проверьте количество');p.entered={qty:e.qty,key:e.key,factor:e.factor};}
+  s.stock.push({...p,id});
  }else if(type==='close'){
   requireThat(/^\d{4}-\d{2}$/.test(p.month),'Проверьте месяц');s.closed=s.closed.includes(p.month)?s.closed.filter(m=>m!==p.month):[...s.closed,p.month];
  }else if(type==='rnpPlan'){
